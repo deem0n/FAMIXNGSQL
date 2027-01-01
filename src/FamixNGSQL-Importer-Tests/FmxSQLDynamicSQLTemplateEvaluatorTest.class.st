@@ -14,7 +14,9 @@ Class {
 
 { #category : 'running' }
 FmxSQLDynamicSQLTemplateEvaluatorTest >> expression: source [
-	^ (PostgreSQLParser parseStoredProcedureBody: 'BEGIN value := ', source, '; END;') statements first toAssign
+	| body |
+	body := String streamContents: [ :stream | stream nextPutAll: 'BEGIN value := '; nextPutAll: source; nextPutAll: '; END;' ].
+	^ (PostgreSQLParser parseStoredProcedureBody: body) statements first toAssign
 ]
 
 { #category : 'running' }
@@ -161,6 +163,11 @@ FmxSQLDynamicSQLTemplateEvaluatorTest >> testQuoteFunctionsEscapeTheirArguments 
 	self assert: (evaluator valuesFor: (self expression: 'quote_ident(''a"b'') || quote_literal(''it''''s'')') bindings: Dictionary new) equals: (Set with: '"a""b"''it''''s''')
 ]
 
+{ #category : 'tests' }
+FmxSQLDynamicSQLTemplateEvaluatorTest >> testQuotedUppercaseFunctionIsNotAssumedToBeBuiltin [
+	self assertEmpty: (evaluator valuesFor: (self expression: '"FORMAT"(''SELECT * FROM app.tasks'')') bindings: Dictionary new)
+]
+
 { #category : 'tests - source mapping' }
 FmxSQLDynamicSQLTemplateEvaluatorTest >> testReferenceAcrossTwoLiteralsIsNotReportedAsExact [
 	| expression value start mapping |
@@ -208,6 +215,11 @@ FmxSQLDynamicSQLTemplateEvaluatorTest >> testUnknownTableDoesNotDiscardFixedJoin
 { #category : 'tests' }
 FmxSQLDynamicSQLTemplateEvaluatorTest >> testUnsupportedFormatWidthStaysUnknown [
 	self assertEmpty: (evaluator valuesFor: (self expression: 'format(''%10I'', ''tasks'')') bindings: Dictionary new)
+]
+
+{ #category : 'tests' }
+FmxSQLDynamicSQLTemplateEvaluatorTest >> testUppercaseUnquotedBuiltinIsRecognized [
+	self assert: (evaluator valuesFor: (self expression: 'PG_CATALOG.FORMAT(''SELECT * FROM %I'', ''tasks'')') bindings: Dictionary new) equals: (Set with: 'SELECT * FROM "tasks"')
 ]
 
 { #category : 'tests' }

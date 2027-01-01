@@ -17,10 +17,11 @@ FmxSQLDynamicSQLTemplateEvaluator >> argumentCombinations: argumentNodes [
 	| combinations |
 	combinations := OrderedCollection with: #().
 	argumentNodes do: [ :argument |
-		| expanded |
+		| expanded values |
 		expanded := OrderedCollection new.
+		values := argument acceptVisitor: self.
 		combinations do: [ :combination |
-			(argument acceptVisitor: self) do: [ :value | expanded add: (combination copyWith: value) ] ].
+			expanded addAll: (values collect: [ :value | combination copyWith: value ]) ].
 		combinations := expanded ].
 	^ combinations
 ]
@@ -29,7 +30,7 @@ FmxSQLDynamicSQLTemplateEvaluator >> argumentCombinations: argumentNodes [
 FmxSQLDynamicSQLTemplateEvaluator >> concatenate: leftValues with: rightValues [
 	| result |
 	result := Set new.
-	leftValues do: [ :left | rightValues do: [ :right | result add: left, right ] ].
+	leftValues do: [ :left | result addAll: (rightValues collect: [ :right | left, right ]) ].
 	^ result
 ]
 
@@ -94,7 +95,7 @@ FmxSQLDynamicSQLTemplateEvaluator >> formatNode: aNode arguments: argumentNodes 
 	combinations := self argumentCombinations: argumentNodes allButFirst.
 	(argumentNodes first acceptVisitor: self) do: [ :formatValue |
 		formatValue isResolved
-			ifTrue: [ combinations do: [ :arguments | result add: (self format: formatValue arguments: arguments node: aNode) ] ]
+			ifTrue: [ result addAll: (combinations collect: [ :arguments | self format: formatValue arguments: arguments node: aNode ]) ]
 			ifFalse: [ result add: (FmxSQLDynamicSQLValue unknownFor: aNode) ] ].
 	^ result
 ]
@@ -103,11 +104,20 @@ FmxSQLDynamicSQLTemplateEvaluator >> formatNode: aNode arguments: argumentNodes 
 FmxSQLDynamicSQLTemplateEvaluator >> functionNameOf: aNode [
 	| identifier |
 	identifier := aNode functionIdentifier.
-	identifier isIdentifier ifTrue: [ ^ identifier identifier asLowercase ].
+	identifier isIdentifier ifTrue: [ ^ self normalizedIdentifier: identifier ].
 	identifier isAttributeAccess ifTrue: [
-		(identifier accessed isIdentifier and: [ identifier accessed identifier = 'pg_catalog' ])
-			ifTrue: [ ^ identifier attributeIdentifier identifier asLowercase ] ].
+		(identifier accessed isIdentifier and: [ (self normalizedIdentifier: identifier accessed) = 'pg_catalog' ])
+			ifTrue: [ ^ self normalizedIdentifier: identifier attributeIdentifier ] ].
 	^ nil
+]
+
+{ #category : 'functions' }
+FmxSQLDynamicSQLTemplateEvaluator >> normalizedIdentifier: aNode [
+	| source |
+	source := aNode sourceCode.
+	(source isNotNil and: [ aNode startPosition isNotNil and: [ (source at: aNode startPosition) = $" ] ])
+		ifTrue: [ ^ aNode identifier ].
+	^ aNode identifier asLowercase
 ]
 
 { #category : 'evaluating' }

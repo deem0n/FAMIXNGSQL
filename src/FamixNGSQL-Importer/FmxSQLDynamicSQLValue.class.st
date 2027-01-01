@@ -36,7 +36,8 @@ FmxSQLDynamicSQLValue class >> text: aString sourceNode: aNode [
 { #category : 'instance creation' }
 FmxSQLDynamicSQLValue class >> unknownFor: aNode [
 	| placeholder value |
-	placeholder := '__fmx_dynamic_unknown_', (aNode startPosition ifNil: [ 0 ]) asString, '__'.
+	placeholder := String streamContents: [ :stream |
+		stream nextPutAll: '__fmx_dynamic_unknown_'; print: (aNode startPosition ifNil: [ 0 ]); nextPutAll: '__' ].
 	value := self text: placeholder sourceNode: aNode.
 	value unresolvedPlaceholders add: placeholder.
 	^ value
