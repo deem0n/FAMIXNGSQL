@@ -18,6 +18,14 @@ FmxSQLStaticScopeDependencyTest >> addOtherOrders [
 ]
 
 { #category : 'tests' }
+FmxSQLStaticScopeDependencyTest >> testAliasesInSelectWithoutFrom [
+	| visitor |
+	visitor := self visitSQL: 'SELECT 1 AS number, ''literal'' AS label, NULL AS missing;'.
+	self assertEmpty: visitor errorReport errors.
+	self assert: (model allWithType: FmxSQLColumnAlias) size equals: 3
+]
+
+{ #category : 'tests' }
 FmxSQLStaticScopeDependencyTest >> testAmbiguousColumnsAreNotResolvedFromCandidateTables [
 	self addOtherOrders.
 	self visitSQL: 'SELECT id FROM orders;'.
@@ -60,6 +68,14 @@ FmxSQLStaticScopeDependencyTest >> testAmbiguousUpdateAndDeleteKeepOtherSources 
 ]
 
 { #category : 'tests' }
+FmxSQLStaticScopeDependencyTest >> testCTEAliasesWithoutFromAreReachable [
+	| visitor |
+	visitor := self visitSQL: 'WITH chosen AS (SELECT 1 AS id) SELECT id FROM chosen;'.
+	self assertEmpty: visitor errorReport errors.
+	self assert: (model allWithType: FmxSQLDerivedTable) size equals: 1
+]
+
+{ #category : 'tests' }
 FmxSQLStaticScopeDependencyTest >> testDataModifyingCTEReturningColumnsAreVisible [
 	| visitor |
 	visitor := self visitSQL: 'WITH changed AS (DELETE FROM orders RETURNING id) SELECT id FROM changed;'.
@@ -75,6 +91,19 @@ FmxSQLStaticScopeDependencyTest >> testDeleteWithCTEDoesNotPushVisitorAsScope [
 ]
 
 { #category : 'tests' }
+FmxSQLStaticScopeDependencyTest >> testDerivedAliasHelperDoesNotRequireFromScope [
+	| visitor query clause derived alias |
+	visitor := FmxSQLSymbolResolutionVisitor model: model function: routine.
+	query := FmxSQLSelectQuery new mooseModel: model; container: routine; yourself.
+	clause := FmxSQLSelectClause new mooseModel: model; sqlQuery: query; yourself.
+	derived := FmxSQLDerivedTable new mooseModel: model; parentQuery: query; yourself.
+	routine source: 'SELECT 1'.
+	alias := PSQLDerivedTableToBeAliasedByColumn alias: 'result' entity: derived astNode: (PostgreSQLParser parseSelectQuery: 'SELECT 1').
+	visitor useCurrentEntity: clause during: [ alias beDefinedUsing: visitor ].
+	self assert: clause aliases size equals: 1
+]
+
+{ #category : 'tests' }
 FmxSQLStaticScopeDependencyTest >> testExplicitCTEColumnName [
 	| visitor table |
 	visitor := self visitSQL: 'WITH chosen(renamed) AS (SELECT id FROM orders) SELECT renamed FROM chosen;'.
@@ -82,6 +111,14 @@ FmxSQLStaticScopeDependencyTest >> testExplicitCTEColumnName [
 	table := (model allWithType: FmxSQLDerivedTable) detect: [ :each | each name = 'chosen' ].
 	self assert: table columns first name equals: 'renamed'.
 	self assert: table columns first references isNotEmpty
+]
+
+{ #category : 'tests' }
+FmxSQLStaticScopeDependencyTest >> testFunctionAliasWithoutFromKeepsCall [
+	| visitor |
+	visitor := self visitSQL: 'SELECT app.helper() AS result;'.
+	self assertEmpty: visitor errorReport errors.
+	self assert: ((routine queryOutgoing: FmxSQLStoredProcedureCall) opposites includes: helper)
 ]
 
 { #category : 'tests' }

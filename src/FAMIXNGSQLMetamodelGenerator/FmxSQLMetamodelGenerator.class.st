@@ -333,7 +333,7 @@ FmxSQLMetamodelGenerator >> defineBehaviouralHierarchy [
 	crudQuery --|> tWithNamespaceReference.
 	crudQuery --|> tWithTableReference.
 	crudQuery --|> tWithViewReference.
- crudQuery --|> #TWithInvocations.
+ crudQuery --|> #TWithInvocations. crudQuery --|> tWithAccesses.
  crudQuery --|> tWithColumnReference.
  crudQuery --|> tWithDerivedTableReference.
 	"crudQuery --|> #TDependencyQueries." "Now you only need to use TEntityMetaLevelDependency"
@@ -481,7 +481,7 @@ FmxSQLMetamodelGenerator >> defineBehaviouralReferencesHierarchy [
 	tableReference --|> tWithQualifiedReference.
 	columnReference --|> tWithQualifiedReference.
 	
-	derivedTableReference --|> reference.
+	derivedTableReference --|> reference. derivedTableReference --|> tWithQualifiedReference.
 	viewReference --|> reference.
 	viewReference --|> tWithQualifiedReference.
 	parameterAccess --|> reference.
@@ -693,7 +693,7 @@ FmxSQLMetamodelGenerator >> defineClausesHierarchy [
 	setClause --|> #TWithInvocations.
 	
 	selectClause --|> clause.
-	selectClause --|> tWithColumnReference.
+	selectClause --|> tWithColumnReference. selectClause --|> tWithReferencesGroupReference.
 	selectClause --|> tWithAccesses.
 	selectClause --|> #TWithInvocations.
 	selectClause --|> tWithTableReference. "Through table.column ref."

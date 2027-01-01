@@ -156,7 +156,7 @@ FmxSQLSymbolResolutionVisitor >> analysePSQLASTSelectQuery: aPSQLASTSelectQuery 
 	^ selectClauseScope
 ]
 
-{ #category : 'visiting' }
+{ #category : 'visiting-private' }
 FmxSQLSymbolResolutionVisitor >> analysePSQLASTUpdateQuery: aNode [
 	| scopeManager table targetScope |
 	scopeManager := self solver createScopeManager.
@@ -198,11 +198,11 @@ FmxSQLSymbolResolutionVisitor >> commonTableColumnNamesFor: query [
 	^ names
 ]
 
-{ #category : 'entity creation' }
-FmxSQLSymbolResolutionVisitor >> createClause: aClauseClass from: aPSQLASTClauseNode [
-	^ (self createEntity: aClauseClass from: aPSQLASTClauseNode)
-		sqlQuery: self currentEntity;
-		yourself
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> createClause: aClauseClass from: aNode [
+ | query |
+ query := (self solver detect: [:scope | scope entity isKindOf: FmxSQLCRUDQuery]) entity.
+ ^ (self createEntity:aClauseClass from:aNode) sqlQuery:query; yourself
 ]
 
 { #category : 'entity creation' }
@@ -991,22 +991,16 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLASTFromClauseItemType1: aNode [
 ]
 
 { #category : 'visiting' }
-FmxSQLSymbolResolutionVisitor >> visitPSQLASTFromClauseItemType2: aPSQLASTFromClauseItemType2 [
-	| alias fmxAlias valueOrSelect derivedTable |
-	alias := self visit: aPSQLASTFromClauseItemType2 alias.
-	valueOrSelect := (self visit: aPSQLASTFromClauseItemType2 valuesOrSelect) entity sqlQuery.
-	derivedTable := (self createEntity: FmxSQLDerivedTable)
-							sqlQuery: valueOrSelect;
-							parentQuery: (self solver peekScopeAtIndex: 2) entity;
-							yourself.
-	fmxAlias := self
-		createFmxSQLAliasNamed: alias
-		forCurrentEntity: derivedTable
-		nodeForReference: aPSQLASTFromClauseItemType2 valuesOrSelect.
-	self visitAll: aPSQLASTFromClauseItemType2 columnAliases thenDoForEach: [ :columnAliasName | 
-		(self createEntity: FmxSQLColumnAlias)
-			name: columnAliasName;
-			columnsContainerAlias: fmxAlias ].
+FmxSQLSymbolResolutionVisitor >> visitPSQLASTFromClauseItemType2: aNode [
+ | alias query derivedTable fmxAlias parent |
+ alias := self visit:aNode alias.
+ parent := (self solver detect:[:scope | scope entity isKindOf:FmxSQLCRUDQuery]) entity.
+ query := (self visit:aNode valuesOrSelect) entity sqlQuery.
+ derivedTable := query derivedTableDefining ifNil:[
+  (self createEntity:FmxSQLDerivedTable) sqlQuery:query; parentQuery:parent; yourself].
+ fmxAlias := self createFmxSQLAliasNamed:alias forCurrentEntity:derivedTable nodeForReference:aNode valuesOrSelect.
+ self visitAll:aNode columnAliases thenDoForEach:[:name |
+  (self createEntity:FmxSQLColumnAlias) name:name; columnsContainerAlias:fmxAlias]
 ]
 
 { #category : 'visiting' }
@@ -1200,6 +1194,11 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLASTSetClauseItemType3: aPSQLASTSetClau
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTStringConstant: aPSQLASTStringConstant [
 	"Ignoring constants for now".
 	^ aPSQLASTStringConstant 
+]
+
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLASTStringToTypeConversionCommand: aNode [
+ self visit:aNode stringConstant
 ]
 
 { #category : 'visiting' }

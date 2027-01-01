@@ -115,6 +115,14 @@ FmxSQLSymbolResolutionVisitorTest >> setUp [
 								yourself
 ]
 
+{ #category : 'tests-dependencies' }
+FmxSQLSymbolResolutionVisitorTest >> testAggregateOrderClauseBelongsToQuery [
+ self createTable: 'orders' withColumns: #('id').
+ self createStoredProcedure: 'array_agg'.
+ self parseAndVisitView: 'SELECT array_agg(id ORDER BY id) FROM orders'.
+ self assert: ((model allWithType: FmxSQLOrderByClause) allSatisfy: [:clause | clause sqlQuery isKindOf: FmxSQLSelectQuery])
+]
+
 { #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testAliasedColumnWithAliasBeingTheNameOfATableInFromClause [
 	| table |
@@ -645,6 +653,11 @@ BEGIN
 END;'
 ]
 
+{ #category : 'tests-dependencies' }
+FmxSQLSymbolResolutionVisitorTest >> testTypedLiteralDoesNotAbortRoutine [
+ self parseAndVisitFunction: 'BEGIN PERFORM INTERVAL ''1 day''; END;'
+]
+
 { #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testUpdateQueryInFunction [
 	self createTable: 'affectation' withColumns: #('fin' 'cle_equipe').
@@ -739,6 +752,23 @@ FmxSQLSymbolResolutionVisitorTest >> testQualifiedCallPreservesOverloadCandidate
 	self assert: (call candidates includes: one).
 	self assert: (call candidates includes: two).
 	self deny: (call candidates includes: unrelated)
+]
+
+{ #category : 'tests-dependencies' }
+FmxSQLSymbolResolutionVisitorTest >> testQualifiedCommonTableReference [
+ | table |
+ table := self createTable: 'orders' withColumns: #('id').
+ self parseAndVisitView: 'WITH selected AS (SELECT id FROM orders) SELECT selected.id FROM selected'.
+ self assert: ((view queryOutgoing: FmxSQLTableReference) opposites includes: table)
+]
+
+{ #category : 'tests-dependencies' }
+FmxSQLSymbolResolutionVisitorTest >> testQualifiedDerivedTableReference [
+ | table |
+ table := self createTable: 'orders' withColumns: #('id').
+ self parseAndVisitView: 'SELECT selected.id FROM (SELECT id FROM orders) selected'.
+ self assert: ((view queryOutgoing: FmxSQLTableReference) opposites includes: table).
+ self assert: (model allWithType: FmxSQLDerivedTable) size equals: 1
 ]
 
 { #category : 'tests-dependencies' }
