@@ -19,6 +19,8 @@ jobs:
         include:
           - image: Pharo64-13
             config: .smalltalk.ston
+          - image: Pharo64-14
+            config: .smalltalk.ston
           - image: Moose64-13
             config: .smalltalk.moose.ston
     services:
@@ -53,6 +55,6 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: ${{ matrix.image }}-test-results
-          path: FAMIXNGSQL-2-Pharo13-Moose13.xml
+          path: FAMIXNGSQL-3-Pharo13-14-Moose13.xml
           if-no-files-found: warn
           retention-days: 14

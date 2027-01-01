@@ -4,9 +4,10 @@
 
 FAMIXNGSQL builds a FAMIX model of a PostgreSQL database: schemas, tables, views,
 constraints, routines, triggers, source code and references between entities.
-Version **2.0.0** includes the Pharo 13 / Moose 13 migration and the updated
-PgMetadata and PostgreSQLParser integrations. See the [changelog](CHANGELOG.md)
-for breaking changes from `v1.0.0`.
+The published **2.0.0** release introduced the Pharo 13 / Moose 13 migration.
+This branch prepares **3.0.0**, targeting Pharo 13 and 14 with the Moose 13
+stable metamodel. Version 3.0.0 is not released. See the [changelog](CHANGELOG.md)
+and [qualification plan](docs/v3-release-plan.md).
 
 The import has two stages:
 
@@ -23,39 +24,53 @@ for the original-model comparison, validation evidence and remaining work.
 
 ## Compatibility and dependencies
 
-Validated on **2026-09-17**:
+The v3 candidate uses the **Moose 13 stable** metamodel on **Pharo 13 or 14**.
+Pharo and Moose versions are separate: running Pharo 14 does not require
+switching the model to Moose 14 or Famix development.
+
+Validation status on **2027-01-01**:
+
+| Environment | Evidence and remaining validation |
+| --- | --- |
+| Pharo 13 / Moose 13 | Previous v2 image and clean CI validation; the updated v3 dependency pins must pass the current workflow |
+| Pharo 14.0 SNAPSHOT build 831 / Moose 13 stable | Local migrated-image validation, including PgMetadata, routine metadata, MSE round trips and source-navigation tests |
+| PostgreSQL 15.14 | PgMetadata scenarios passed against a separate disposable database |
+| Fresh Pharo 14 installation | Added to the existing CI matrix; a green clean-image run is required before claiming release qualification |
+
+Current dependency pins:
 
 | Component | Tested version or revision |
 | --- | --- |
-| Pharo | **13.1.0SNAPSHOT** |
-| Moose | **13.0.0** |
-| PostgreSQL | **15.14** (Postgres.app) |
-| PgMetadata | `5abe3134238b4f84f7d1e02e28d9aee45aee5c61`, included in `deem0n/PgMetadata:master` |
+| Moose | Stable **13**, `26b297790c5561c1e86894bcd1a15c53ad8c464e`, used in the migrated Pharo 14 image |
+| PgMetadata | `eac90f222315317ffb12ab6173c91c27a7b123ce`, complete routine definitions and execution metadata |
 | PostgreSQLParser | `f9d1b0850cb7cde2839760d87f54f04ba9de315e`, group `core-no-gui` |
 | SymbolResolver | `c6eb29c46cd36cabb8dff5d19329085ee8fa38c7` |
 | P3 | `d45f0d358f41ff809fd85f26046a63630a3a7bef`, synchronized with upstream `svenvc/P3` |
-| Famix | `4fd41546375e0ab86a4920eff547cc898e22db0b`, the Moose 13 core used for validation |
+| Famix | `d9a93c6b5caf47e893ab192c857ee9be01f66201`, based on stable `v1.2.1` (`a3bbf5358df319cbd398ff9d80521cf784336426`) with Name Cloud and containment fixes |
+| Fame | `c5aae4e879f61f178ac0aaf53d003daee856b11c`, pinned by the Famix integration baseline for both Pharo 13 and 14 |
 | PetitParser | `5bdaf9f36793bf355e863c1accfbcc6162a6b034` |
 
-Validation includes the existing Pharo 13/Moose 13 image and clean CI installs
-in **Pharo64-13** and **Moose64-13**, each with PostgreSQL 15. Pharo 7, Pharo 10,
-other Moose versions and other PostgreSQL versions are not certified by this
-migration.
+The existing workflow exercises **Pharo64-13**, **Pharo64-14** and the prebuilt
+**Moose64-13** image, each with PostgreSQL 15. The prebuilt Moose image is a
+rolling distribution; the importer and regression loader use the same immutable
+Famix commit above. Pharo 7, Pharo 10, other Moose versions and other PostgreSQL
+versions are not certified by this migration.
 Historical implementations remain available in Git history and the
 [original upstream repository](https://github.com/juliendelplanque/FAMIXNGSQL).
 
 PgMetadata alone does not require Moose, but the FAMIXNGSQL importer does.
 The baseline specifies commit revisions for PgMetadata, PostgreSQLParser,
-SymbolResolver, Famix and PetitParser. Upstream baselines still reference
-moving branches, including Fame, P3 and other transitive dependencies, so this
-is not yet a fully frozen dependency stack. The table records the revisions
-observed during validation.
+SymbolResolver, Famix and PetitParser; the Famix integration baseline also pins
+Fame on Pharo 13 and 14. Other upstream dependencies, including P3 and several
+Moose support libraries, still reference moving branches, so this is not yet a
+fully frozen dependency stack. The P3 row records the historical v2 validation
+revision; pinning PgMetadata does not pin P3 transitively.
 Deleting this repository's merged development branches does not remove the
 pinned dependency commits.
 
 ## Installation
 
-In a Pharo 13 or Moose 13/Pharo 13 Playground:
+For the published v2 release, use a Pharo 13 or Moose 13/Pharo 13 Playground:
 
 ```smalltalk
 Metacello new
@@ -65,7 +80,9 @@ Metacello new
 ```
 
 Keep `/src` in this repository URL. The default group also loads `Core`.
-Use `:master/src` instead when intentionally testing unreleased development.
+For the v3 candidate on Pharo 13 or 14, use the exact candidate commit under
+review in place of `v2.0.0`. The old release tag does not include the v3 changes.
+Use `:master/src` only when intentionally following that branch.
 
 To start with Moose preinstalled, download the official
 [Moose 13 / Pharo 13 image](https://github.com/moosetechnology/Moose/releases/download/continuous/Moose13-development-Pharo64-13.zip)
@@ -394,21 +411,22 @@ identity/source round trips. Dependency suites previously passed 24 PgMetadata,
 ## Continuous integration
 
 [GitHub Actions](https://github.com/deem0n/FAMIXNGSQL/actions/workflows/tests.yml)
-and [.travis.yml](.travis.yml) use the same [.smalltalk.ston](.smalltalk.ston).
-Both test `Pharo64-13` and the ready-made `Moose64-13` image on Linux, against a
-disposable PostgreSQL 15 container. This is a two-image compatibility matrix;
-it does not establish support for other Pharo or Moose versions.
+tests `Pharo64-13` and `Pharo64-14` with [.smalltalk.ston](.smalltalk.ston), and
+the ready-made `Moose64-13` image with
+[.smalltalk.moose.ston](.smalltalk.moose.ston). All jobs use a disposable
+PostgreSQL 15 container. Travis is not required or enabled for this work.
 
-Each job loads `Tests` and `GeneratorTests` from the checked-out source and runs
-**65 tests**: 40 importer, 1 generator-selection and 24 PgMetadata tests. Tests
+Each job loads `Tests` and `GeneratorTests` from the checked-out source. The
+Moose image also loads `MooseIDETests` and selected Famix/MooseIDE regressions.
+The suites include routine-definition metadata and source-position/MSE tests;
+their current counts are reported by each run. Tests
 that need a database always use explicit `FAMIXNGSQL_TEST_*` settings. Missing
 settings fail the job instead of falling back to a local/application database.
 The container contains no application data and is discarded after the job.
 
 GitHub Actions runs on pushes, pull requests and manual **Run workflow**
-requests. JUnit XML reports are uploaded as artifacts for each image. Travis
-requires this repository to be enabled in the owner's Travis account; the YAML
-configuration alone does not activate that external service.
+requests. JUnit XML reports are uploaded as artifacts for each image. Adding a
+matrix entry is configuration, not evidence that its clean-image run has passed.
 
 To run the same suite locally with smalltalkCI and an existing disposable
 database, set the connection parameters explicitly:
@@ -419,11 +437,13 @@ export FAMIXNGSQL_TEST_PORT=55432
 export FAMIXNGSQL_TEST_DATABASE=famixngsql_ci
 export FAMIXNGSQL_TEST_USER=famixngsql_ci
 export FAMIXNGSQL_TEST_PASSWORD=famixngsql_ci
-smalltalkci -s Moose64-13 .smalltalk.ston
+smalltalkci -s Pharo64-14 .smalltalk.ston
+# Or include the preinstalled Moose tools and their regression suite:
+smalltalkci -s Moose64-13 .smalltalk.moose.ston
 ```
 
-Substitute your disposable database's settings. `Pharo64-13` selects the plain
-image installation path. The passwords in the CI configurations are only for
+Substitute your disposable database's settings. `Pharo64-13` also selects the
+plain-image installation path. The passwords in the CI configurations are only for
 the disposable service created inside each job.
 
 ## Metamodel development

@@ -1,7 +1,7 @@
 "Only explicit CI settings are accepted: never fall back to an application database."
 | environment required value |
-(Smalltalk version beginsWith: 'Pharo13.') ifFalse: [
-	self error: 'This CI target requires Pharo 13' ].
+(#(13 14) includes: SystemVersion current major) ifFalse: [
+	self error: 'This CI target requires Pharo 13 or 14' ].
 Smalltalk globals at: #MooseVersion ifPresent: [ :versionClass |
 	versionClass current major asString = '13' ifFalse: [
 		self error: 'The prebuilt Moose CI target requires Moose 13' ] ].
