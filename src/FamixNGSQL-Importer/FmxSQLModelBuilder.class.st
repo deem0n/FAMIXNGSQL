@@ -187,6 +187,7 @@ FmxSQLModelBuilder >> createStoredProceduresIn: aMooseModel [
 				mooseModel: aMooseModel;
 				isStub: pgFunction isStub;
 				yourself.
+			self copyRoutineMetadataFrom: pgFunction into: function.
 			visitor := FmxSQLSymbolResolutionVisitor
 				model: aMooseModel
 				function: function
@@ -273,6 +274,7 @@ FmxSQLModelBuilder >> createTriggerStoredProceduresIn: aMooseModel [
 				source: pgFunction code;
 				mooseModel: aMooseModel;
 				yourself.
+			self copyRoutineMetadataFrom: pgFunction into: function.
 			pgToFamixEntities at: pgFunction put: function.
 			"TODO: local variables" ] displayingProgress: 'Creating trigger stored procedures'
 ]
@@ -464,4 +466,17 @@ FmxSQLModelBuilder >> linkConstraintRoutines [
 			constraint := pgToFamixEntities at: pgConstraint.
 			functions do: [ :function |
 				constraint storedProceduresCalled add: (pgToFamixEntities at: function) ] ] ]
+]
+
+{ #category : 'model building - entities' }
+FmxSQLModelBuilder >> copyRoutineMetadataFrom: aPgFunction into: aStoredProcedure [
+
+	aStoredProcedure
+		sqlDefinition: aPgFunction sqlDefinition;
+		routineKind: aPgFunction routineKind;
+		returnsSet: aPgFunction returnsSet;
+		securityDefiner: aPgFunction securityDefiner;
+		volatility: aPgFunction volatility;
+		parallelSafety: aPgFunction parallelSafety;
+		configurationSettings: aPgFunction configurationSettings copy
 ]

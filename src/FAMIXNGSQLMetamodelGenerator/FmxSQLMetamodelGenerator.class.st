@@ -214,7 +214,17 @@ FmxSQLMetamodelGenerator >> defineBehaviouralEntities [
 FmxSQLMetamodelGenerator >> defineBehaviouralEntitiesProperties [
 	storedProcedure
 		property: #postgresOid type: #Number;
-		property: #languageName type: #String.
+		property: #languageName type: #String;
+		property: #sqlDefinition type: #String;
+		property: #routineKind type: #String;
+		property: #returnsSet type: #Boolean;
+		property: #securityDefiner type: #Boolean;
+		property: #volatility type: #String;
+		property: #parallelSafety type: #String.
+	(storedProcedure property: #configurationSettings type: #String)
+		multivalued;
+		defaultValue: #();
+		comment: 'PostgreSQL routine-local settings as name=value strings.'.
 	parameter
 		property: #position type: #Number;
 		property: #mode type: #String.
@@ -769,7 +779,9 @@ FmxSQLMetamodelGenerator >> defineHierarchy [
 { #category : #definition }
 FmxSQLMetamodelGenerator >> defineProperties [
 	super defineProperties.
-	self defineBehaviouralEntitiesProperties
+	self
+		defineBehaviouralEntitiesProperties;
+		defineReferenceAnalysisProperties
 ]
 
 { #category : #'definition - behavioural' }
@@ -1080,4 +1092,16 @@ FmxSQLMetamodelGenerator >> whereClauseComment [
 { #category : #'comments - SQL' }
 FmxSQLMetamodelGenerator >> withClauseComment [
 	^ 'I am a with clause'
+]
+
+{ #category : 'definition' }
+FmxSQLMetamodelGenerator >> defineReferenceAnalysisProperties [
+	(reference property: #isDynamic type: #Boolean)
+		defaultValue: false;
+		comment: 'The reference originates in dynamic SQL.'.
+	(reference property: #isPotential type: #Boolean)
+		defaultValue: false;
+		comment: 'The reference is a conservative candidate rather than a certain target.'.
+	(reference property: #analysisSource type: #String)
+		comment: 'Analysis origin, such as static, dynamic-literal or dynamic-template.'
 ]
