@@ -164,8 +164,24 @@ FmxSQLDynamicSQLTemplateEvaluatorTest >> testQuoteFunctionsEscapeTheirArguments 
 ]
 
 { #category : 'tests' }
+FmxSQLDynamicSQLTemplateEvaluatorTest >> testQuotedLowercaseBuiltinIsRecognized [
+	self assert: (evaluator valuesFor: (self expression: '"format"(''%I'', ''orders'')') bindings: Dictionary new) equals: (Set with: '"orders"')
+]
+
+{ #category : 'tests' }
 FmxSQLDynamicSQLTemplateEvaluatorTest >> testQuotedUppercaseFunctionIsNotAssumedToBeBuiltin [
 	self assertEmpty: (evaluator valuesFor: (self expression: '"FORMAT"(''SELECT * FROM app.tasks'')') bindings: Dictionary new)
+]
+
+{ #category : 'tests' }
+FmxSQLDynamicSQLTemplateEvaluatorTest >> testQuotedVariablesPreserveCaseAndRemoveDelimiters [
+	| bindings |
+	bindings := Dictionary new
+		at: 'table_name' put: (Set with: 'orders');
+		at: 'TABLE_NAME' put: (Set with: 'archive');
+		yourself.
+	self assert: (evaluator valuesFor: (self expression: 'format(''%I'', "table_name")') bindings: bindings) equals: (Set with: '"orders"').
+	self assert: (evaluator valuesFor: (self expression: 'format(''%I'', "TABLE_NAME")') bindings: bindings) equals: (Set with: '"archive"')
 ]
 
 { #category : 'tests - source mapping' }
@@ -210,6 +226,13 @@ FmxSQLDynamicSQLTemplateEvaluatorTest >> testUnknownTableDoesNotDiscardFixedJoin
 	self deny: value isResolved.
 	self assert: value unresolvedPlaceholders size equals: 1.
 	self assert: (value text endsWith: ' JOIN app.events e ON true')
+]
+
+{ #category : 'tests' }
+FmxSQLDynamicSQLTemplateEvaluatorTest >> testUnquotedVariableCaseUsesNormalizedBinding [
+	| bindings |
+	bindings := Dictionary new at: 'table_name' put: (Set with: 'orders'); yourself.
+	self assert: (evaluator valuesFor: (self expression: 'format(''%I'', TABLE_NAME)') bindings: bindings) equals: (Set with: '"orders"')
 ]
 
 { #category : 'tests' }

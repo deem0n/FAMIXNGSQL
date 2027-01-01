@@ -113,11 +113,14 @@ FmxSQLDynamicSQLTemplateEvaluator >> functionNameOf: aNode [
 
 { #category : 'functions' }
 FmxSQLDynamicSQLTemplateEvaluator >> normalizedIdentifier: aNode [
-	| source |
+	| identifier source |
+	identifier := aNode identifier.
+	(identifier size >= 2 and: [ identifier first = $" and: [ identifier last = $" ] ])
+		ifTrue: [ ^ (identifier copyFrom: 2 to: identifier size - 1) copyReplaceAll: '""' with: '"' ].
 	source := aNode sourceCode.
 	(source isNotNil and: [ aNode startPosition isNotNil and: [ (source at: aNode startPosition) = $" ] ])
-		ifTrue: [ ^ aNode identifier ].
-	^ aNode identifier asLowercase
+		ifTrue: [ ^ identifier ].
+	^ identifier asLowercase
 ]
 
 { #category : 'evaluating' }
@@ -201,7 +204,7 @@ FmxSQLDynamicSQLTemplateEvaluator >> visitPSQLASTFunctionCall: aNode [
 { #category : 'visiting' }
 FmxSQLDynamicSQLTemplateEvaluator >> visitPSQLASTIdentifier: aNode [
 	| values |
-	values := bindings at: aNode identifier ifAbsent: [ ^ self unknownFor: aNode ].
+	values := bindings at: (self normalizedIdentifier: aNode) ifAbsent: [ ^ self unknownFor: aNode ].
 	values ifEmpty: [ ^ self unknownFor: aNode ].
 	^ values collect: [ :value |
 		value ifNil: [ FmxSQLDynamicSQLValue unknownFor: aNode ] ifNotNil: [
