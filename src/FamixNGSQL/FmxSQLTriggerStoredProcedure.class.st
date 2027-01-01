@@ -62,7 +62,6 @@ FmxSQLTriggerStoredProcedure >> columnsReferenced [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ columnsReferenced
 ]
 
@@ -88,7 +87,6 @@ FmxSQLTriggerStoredProcedure >> triggers [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ triggers
 ]
 

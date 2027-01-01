@@ -1,10 +1,11 @@
 Class {
-	#name : #BaselineOfFAMIXNGSQL,
-	#superclass : #BaselineOf,
-	#category : #BaselineOfFAMIXNGSQL
+	#name : 'BaselineOfFAMIXNGSQL',
+	#superclass : 'BaselineOf',
+	#category : 'BaselineOfFAMIXNGSQL',
+	#package : 'BaselineOfFAMIXNGSQL'
 }
 
-{ #category : #baselines }
+{ #category : 'baselines' }
 BaselineOfFAMIXNGSQL >> baseline: spec [
 	<baseline>
 	spec
@@ -41,7 +42,7 @@ BaselineOfFAMIXNGSQL >> baseline: spec [
 			spec
 				baseline: 'PostgreSQLParser'
 				with: [ spec
-						repository: 'github://deem0n/PostgreSQLParser:f9d1b0850cb7cde2839760d87f54f04ba9de315e/src';
+						repository: 'github://deem0n/PostgreSQLParser:b3f3fb291b1d06b60049fb8330086c6cb43c4900/src';
 						loads: #('core-no-gui') ].
 			spec
 				baseline: 'PetitParser'

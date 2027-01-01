@@ -43,7 +43,6 @@ FmxSQLTWithEntitySourceAnchor >> anchorsOnIntervalsOfCode [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ anchorsOnIntervalsOfCode
 ]
 

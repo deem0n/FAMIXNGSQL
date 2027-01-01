@@ -63,7 +63,6 @@ FmxSQLExclusionConstraint >> storedProceduresCalled [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ storedProceduresCalled
 ]
 

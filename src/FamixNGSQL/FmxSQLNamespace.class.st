@@ -74,7 +74,6 @@ FmxSQLNamespace >> namespaceEntities [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ namespaceEntities
 ]
 
@@ -92,7 +91,6 @@ FmxSQLNamespace >> references [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ references
 ]
 

@@ -43,7 +43,7 @@ Current dependency pins:
 | --- | --- |
 | Moose | Stable **13**, `26b297790c5561c1e86894bcd1a15c53ad8c464e`, used in the migrated Pharo 14 image |
 | PgMetadata | `eac90f222315317ffb12ab6173c91c27a7b123ce`, complete routine definitions and execution metadata |
-| PostgreSQLParser | `f9d1b0850cb7cde2839760d87f54f04ba9de315e`, group `core-no-gui` |
+| PostgreSQLParser | `b3f3fb291b1d06b60049fb8330086c6cb43c4900`, group `core-no-gui`; SQL and PL/pgSQL dependency parsing |
 | SymbolResolver | `c6eb29c46cd36cabb8dff5d19329085ee8fa38c7` |
 | P3 | `d45f0d358f41ff809fd85f26046a63630a3a7bef`, synchronized with upstream `svenvc/P3` |
 | Famix | `d9a93c6b5caf47e893ab192c857ee9be01f66201`, based on stable `v1.2.1` (`a3bbf5358df319cbd398ff9d80521cf784336426`) with Name Cloud and containment fixes |
@@ -154,6 +154,7 @@ can take time to build; raising this value does not add missing parser support.
 | Constraints | Primary/foreign keys, unique, not-null, CHECK and exclusion constraints |
 | Constraint calls | CHECK/exclusion `storedProceduresCalled` and inverse routine relations, extracted from catalog dependencies |
 | Routines | Functions/procedures, PostgreSQL OIDs, language, source, ordered parameters and parameter modes |
+| Routine definitions | `sqlDefinition` contains the full catalog CREATE OR REPLACE definition; `routineKind`, `returnsSet`, `securityDefiner`, `volatility`, `parallelSafety` and `configurationSettings` retain execution metadata |
 | Triggers | Owning table/view, invoked trigger routine, event/timing metadata and NEW/OLD references where analysis succeeds |
 | Source analysis | Queries, clauses, variables, calls and structural references for supported syntax |
 | Source anchors | Original source ranges attached to queries, clauses and references |
@@ -167,6 +168,44 @@ model of `mi` does not introduce a separate class prefix.
 The model preserves original routine/view source independently of whether the
 visitor could build a complete semantic representation. Unsupported languages
 remain represented as catalog entities with source.
+
+### Routine dependencies and generated SQL
+
+The parser remains the existing **PetitParser** implementation. Supported bodies
+retain dependencies through nested blocks, PERFORM, CALL, CASE, CTEs, query
+clauses and exception paths. SQL constructed from literal strings, concatenation,
+`format()` and known literal variable values is analysed without executing it.
+Unknown runtime identifiers remain placeholders; they are not invented database
+objects. Overwritten bindings and control-flow alternatives are handled
+conservatively. See [dynamic SQL templates](docs/dynamic-sql-templates.md).
+
+For a routine selected in an Inspector:
+
+```smalltalk
+(self queryOutgoing: FmxSQLTableReference) opposites.
+(self queryOutgoing: FmxSQLViewReference) opposites.
+(self queryOutgoing: FmxSQLStoredProcedureCall) opposites.
+self sqlDefinition. "Full CREATE OR REPLACE header and body"
+self sourceText. "Body used by source anchors"
+```
+
+References expose `isDynamic`, `isPotential` and `analysisSource`. A possible
+target is distinct from a definite static or literal-derived target. Overloaded
+calls retain their `candidates`; the legacy singular `reference` answers nil
+when a call has zero or multiple candidates.
+
+Every body anchor uses one-based inclusive Pharo string positions. Dynamic SQL
+maps generated tokens back to the contributing original literal or assignment.
+`sourceAnchorIsExact` is false when the anchor covers a containing expression or
+literal instead of an exact token. This source-position precision is independent
+of target uncertainty. The metadata and anchors survive MSE round trips;
+`analysisReport` remains a separate JSON companion because diagnostic caches do
+not form part of the metamodel.
+
+Parsing a body does not guarantee that all references resolve. Runtime-generated
+names, unsupported syntax, overload resolution and unknown search paths can
+still leave partial results. Check `model analysisReport` before treating absent
+links as evidence that a dependency does not exist.
 
 ## Explore an imported model
 

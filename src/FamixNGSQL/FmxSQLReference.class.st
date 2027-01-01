@@ -24,6 +24,7 @@ I am an abstract object that represent a reference made to another entity in the
 | `analysisSource` | `String` | nil | Analysis origin, such as static, dynamic-literal or dynamic-template.|
 | `isDynamic` | `Boolean` | false | The reference originates in dynamic SQL.|
 | `isPotential` | `Boolean` | false | The reference is a conservative candidate rather than a certain target.|
+| `sourceAnchorIsExact` | `Boolean` | true | The source anchor identifies the precise original token range; false denotes a containing expression or contributing literal.|
 
 "
 Class {
@@ -36,6 +37,7 @@ Class {
 		'#belongsToGroup => FMOne type: #FmxSQLReferencesGroup opposite: #references',
 		'#isDynamic => FMProperty defaultValue: false',
 		'#isPotential => FMProperty defaultValue: false',
+		'#sourceAnchorIsExact => FMProperty defaultValue: true',
 		'#storedProcedureContainer => FMOne type: #FmxSQLStoredProcedureCall opposite: #arguments'
 	],
 	#category : 'FamixNGSQL-Entities',
@@ -119,6 +121,23 @@ FmxSQLReference >> isPotential: anObject [
 	<ignoreForCoverage>
 	<generated>
 	isPotential := anObject
+]
+
+{ #category : 'accessing' }
+FmxSQLReference >> sourceAnchorIsExact [
+
+	<FMProperty: #sourceAnchorIsExact type: #Boolean defaultValue: true>
+	<ignoreForCoverage>
+	<generated>
+	<FMComment: 'The source anchor identifies the precise original token range; false denotes a containing expression or contributing literal.'>
+	^ sourceAnchorIsExact ifNil: [ sourceAnchorIsExact := true ]
+]
+
+{ #category : 'accessing' }
+FmxSQLReference >> sourceAnchorIsExact: anObject [
+	<ignoreForCoverage>
+	<generated>
+	sourceAnchorIsExact := anObject
 ]
 
 { #category : 'accessing' }

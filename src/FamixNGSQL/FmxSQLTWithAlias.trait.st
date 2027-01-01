@@ -43,7 +43,6 @@ FmxSQLTWithAlias >> aliases [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ aliases
 ]
 

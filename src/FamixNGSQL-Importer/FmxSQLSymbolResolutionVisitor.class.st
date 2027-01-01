@@ -1,6 +1,6 @@
 Class {
-	#name : #FmxSQLSymbolResolutionVisitor,
-	#superclass : #PSQLASTVisitor,
+	#name : 'FmxSQLSymbolResolutionVisitor',
+	#superclass : 'PSQLASTVisitor',
 	#traits : 'SRSolverUserVisitor',
 	#classTraits : 'SRSolverUserVisitor classTrait',
 	#instVars : [
@@ -9,12 +9,22 @@ Class {
 		'report',
 		'solver',
 		'errorReport',
-		'view'
+		'view',
+		'commonTableScopes',
+		'literalBindings',
+		'potentialContext',
+		'dynamicValue',
+		'dynamicFallbackNode',
+		'dynamicPotential',
+		'dynamicAnchorIsExact',
+		'hasUntrackedAliases'
 	],
-	#category : 'FamixNGSQL-Importer-Visitor'
+	#category : 'FamixNGSQL-Importer-Visitor',
+	#package : 'FamixNGSQL-Importer',
+	#tag : 'Visitor'
 }
 
-{ #category : #'instance creation' }
+{ #category : 'instance creation' }
 FmxSQLSymbolResolutionVisitor class >> model: aMooseModel function: aFunction [
 	^ self new
 		model: aMooseModel;
@@ -22,14 +32,14 @@ FmxSQLSymbolResolutionVisitor class >> model: aMooseModel function: aFunction [
 		yourself
 ]
 
-{ #category : #'instance creation' }
+{ #category : 'instance creation' }
 FmxSQLSymbolResolutionVisitor class >> model: aMooseModel function: aFmxSQLStoredProcedure errorReport: aPSQParsingReport [
 	^ (self model: aMooseModel function: aFmxSQLStoredProcedure)
 		errorReport: aPSQParsingReport;
 		yourself
 ]
 
-{ #category : #'instance creation' }
+{ #category : 'instance creation' }
 FmxSQLSymbolResolutionVisitor class >> model: aMooseModel view: aFmxSQLView [
 	^ self new
 		model: aMooseModel;
@@ -37,28 +47,172 @@ FmxSQLSymbolResolutionVisitor class >> model: aMooseModel view: aFmxSQLView [
 		yourself
 ]
 
-{ #category : #'instance creation' }
+{ #category : 'instance creation' }
 FmxSQLSymbolResolutionVisitor class >> model: aMooseModel view: aFmxSQLView errorReport: aPSQParsingReport [
 	^ (self model: aMooseModel view: aFmxSQLView)
 		errorReport: aPSQParsingReport;
 		yourself
 ]
 
-{ #category : #'entity creation' }
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> analyseDynamicExpression: expression [
+ | templates |
+ templates := self templatesFor: expression.
+ templates do: [ :template |
+  | visitor |
+  visitor := self class model: self model function: self function errorReport: self errorReport.
+  visitor dynamicValue: template sourceNode: expression
+   potential: (potentialContext or: [ templates size > 1 or: [ template isResolved not ] ]).
+  [
+   (PostgreSQLParser parseSQLFunctionBody: template text) acceptVisitor: visitor
+  ] on: PSQLParseError do: [ :error |
+   self errorReport addWarning: (Warning new messageText:
+    'Dynamic SQL template could not be parsed at source position ', expression startPosition asString, ': ', error messageText) ].
+  template isResolved ifFalse: [
+   self errorReport addWarning: (Warning new messageText:
+    'Dynamic SQL contains unresolved runtime placeholders at source position ', expression startPosition asString) ] ]
+]
+
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> analysePSQLASTDeleteQuery: aNode [
+	| scopeManager fromScope table |
+	scopeManager := self solver createScopeManager.
+	^ self useCurrentEntity: (self createQueryContainedByCurrentEntity: FmxSQLDeleteQuery from: aNode) during: [
+		[
+			self visit: aNode withClause.
+			self useCurrentEntity: (self createClause: FmxSQLFromClause from: aNode tableName) during: [
+				table := self referenceRelationFrom: aNode tableName.
+				table ifNotNil: [ self defineRelationAlias: aNode alias for: table ].
+				fromScope := self solver topScope ].
+			scopeManager pushScope: fromScope.
+			self visit: aNode usingList thenDo: [ :scope | scopeManager pushScope: scope ].
+			self visit: aNode whereClause.
+			self visit: aNode returningClause
+		] ensure: [ scopeManager clear ] ]
+]
+
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> analysePSQLASTInsertQuery: aNode [
+	| scopeManager table targetScope |
+	scopeManager := self solver createScopeManager.
+	^ self useCurrentEntity: (self createQueryContainedByCurrentEntity: FmxSQLInsertQuery from: aNode) during: [
+		[
+			self visit: aNode withClause.
+			self useCurrentEntity: (self createClause: FmxSQLIntoClause from: aNode tableName) during: [
+				table := self referenceRelationFrom: aNode tableName.
+				table ifNotNil: [ self defineRelationAlias: aNode alias for: table ].
+				self visitAll: aNode columns.
+				targetScope := self solver topScope ].
+			scopeManager pushScope: targetScope.
+			self visit: aNode valuesClause.
+			self visit: aNode onConflictClause.
+			self visit: aNode returningClause
+		] ensure: [ scopeManager clear ] ]
+]
+
+{ #category : 'visiting-private' }
+FmxSQLSymbolResolutionVisitor >> analysePSQLASTSelectQuery: aPSQLASTSelectQuery [
+	| selectQuery scopeManager selectClauseScope |
+	scopeManager := self solver createScopeManager.
+	selectQuery := self createQueryContainedByCurrentEntity: FmxSQLSelectQuery from: aPSQLASTSelectQuery.
+	"first we look at the from clause to resolve references"
+	self
+		useCurrentEntity: selectQuery
+		during: [ self visit: aPSQLASTSelectQuery withClause. self
+				visit: aPSQLASTSelectQuery fromClause
+				thenDo: [ :fromScope |
+					"I have to precise that the from clause scope is not the current entity anymore"
+					scopeManager pushScope: fromScope ].
+
+			self visit: aPSQLASTSelectQuery allOrDistinctClause.
+			self
+				useCurrentEntity:
+					((self createEntity: FmxSQLSelectClause)
+						sqlQuery: selectQuery;
+						yourself)
+				during: [ |aliasesToBeDefined|
+					aliasesToBeDefined := OrderedCollection new.
+					selectClauseScope := self solver topScope.
+					self visitAll: aPSQLASTSelectQuery columnsAndAliasesSelected thenDoForEach: [ :toBeAliasedOrOtherObject |
+						(toBeAliasedOrOtherObject isKindOf: PSQLAliasToBeCreated)
+							ifTrue: [ aliasesToBeDefined add: toBeAliasedOrOtherObject ]
+							ifFalse: [
+								(toBeAliasedOrOtherObject = self or: [ toBeAliasedOrOtherObject isKindOf: FmxSQLEntity ]) "If this is true, it just mean the visit needed to return nothing."
+									ifFalse: [ Warning signal: ('{1} was encountered in #visitPSQLASTSelectQuery:, in the SELECT treatment' format: { toBeAliasedOrOtherObject className } ) ] ] ].
+					aliasesToBeDefined do: [ :toBeAliasedOrOtherObject | toBeAliasedOrOtherObject beDefinedUsing: self ].
+					scopeManager pushScope: selectClauseScope ].
+			self visit: aPSQLASTSelectQuery whereClause.
+			self visit: aPSQLASTSelectQuery groupByClause.
+			self visit: aPSQLASTSelectQuery havingClause.
+			self visit: aPSQLASTSelectQuery windowClause.
+			self visit: aPSQLASTSelectQuery unionIntersectExceptClause.
+			self visit: aPSQLASTSelectQuery orderByClause.
+			self visit: aPSQLASTSelectQuery limitClause.
+			self visit: aPSQLASTSelectQuery offsetClause.
+			self visit: aPSQLASTSelectQuery fetchClause.
+			self visit: aPSQLASTSelectQuery forClause.
+			scopeManager clear ].
+	"Here we return the select clause scope to be used if it is in a using clause"
+	^ selectClauseScope
+]
+
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> analysePSQLASTUpdateQuery: aNode [
+	| scopeManager table targetScope |
+	scopeManager := self solver createScopeManager.
+	^ self useCurrentEntity: (self createQueryContainedByCurrentEntity: FmxSQLUpdateQuery from: aNode) during: [
+		[
+			self visit: aNode withClause.
+			self visit: aNode fromClause thenDo: [ :scope | scopeManager pushScope: scope ].
+			self useCurrentEntity: (self createClause: FmxSQLFromClause from: aNode tableName) during: [
+				table := self referenceRelationFrom: aNode tableName.
+				table ifNotNil: [ self defineRelationAlias: aNode alias for: table ].
+				targetScope := self solver topScope ].
+			table ifNotNil: [ self currentEntity table: table ].
+			scopeManager pushScope: targetScope.
+			self useCurrentEntity: (self createClause: FmxSQLSetClause from: aNode setClause)
+				during: [ self visit: aNode setClause ].
+			self visit: aNode whereClause.
+			self visit: aNode returningClause
+		] ensure: [ scopeManager clear ] ]
+]
+
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> bindIdentifier: identifier toExpression: expression [
+ | values |
+ values := expression ifNil: [ Set with: nil ] ifNotNil: [ self templatesFor: expression ].
+ self literalBindings at: (self visit: identifier) put: values
+]
+
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> commonTableColumnNamesFor: query [
+	| names aliases projections |
+	aliases := query alias columnAliases ifNil: [ #() ].
+	aliases ifEmpty: [ ^ #() ].
+	names := (aliases collect: [ :node | self visit: node ]) asOrderedCollection.
+	projections := query isSelectQuery
+		ifTrue: [ query columnsAndAliasesSelected ]
+		ifFalse: [ query returningClause ifNil: [ #() ] ifNotNil: [ :clause | clause returnedList ] ].
+	aliases size + 1 to: projections size do: [ :index |
+		(self projectedColumnNameFrom: (projections at: index)) ifNotNil: [ :name | names add: name ] ].
+	^ names
+]
+
+{ #category : 'entity creation' }
 FmxSQLSymbolResolutionVisitor >> createClause: aClauseClass from: aPSQLASTClauseNode [
 	^ (self createEntity: aClauseClass from: aPSQLASTClauseNode)
 		sqlQuery: self currentEntity;
 		yourself
 ]
 
-{ #category : #'entity creation' }
+{ #category : 'entity creation' }
 FmxSQLSymbolResolutionVisitor >> createEntity: anEntityClass [ 
 	^ anEntityClass new
 		mooseModel: self model;
 		yourself
 ]
 
-{ #category : #'entity creation' }
+{ #category : 'entity creation' }
 FmxSQLSymbolResolutionVisitor >> createEntity: anEntityClass from: aPSQLASTNode [
 	| anchor |
 	anchor := self createSourceAnchorFrom: aPSQLASTNode.
@@ -67,7 +221,7 @@ FmxSQLSymbolResolutionVisitor >> createEntity: anEntityClass from: aPSQLASTNode 
 		yourself
 ]
 
-{ #category : #'entity creation' }
+{ #category : 'entity creation' }
 FmxSQLSymbolResolutionVisitor >> createFmxSQLAliasNamed: anAlias [
 	^ (self createEntity: FmxSQLColumnAlias)
 		parentBehaviouralEntity: self currentEntity;
@@ -75,7 +229,7 @@ FmxSQLSymbolResolutionVisitor >> createFmxSQLAliasNamed: anAlias [
 		yourself.
 ]
 
-{ #category : #'entity creation' }
+{ #category : 'entity creation' }
 FmxSQLSymbolResolutionVisitor >> createFmxSQLAliasNamed: aString forCurrentEntity: aFmxSQLEntity nodeForReference: aPSQLASTNode [
 	| alias |
 	alias := (self createEntity: aFmxSQLEntity aliasClass)
@@ -88,7 +242,7 @@ FmxSQLSymbolResolutionVisitor >> createFmxSQLAliasNamed: aString forCurrentEntit
 	^ alias
 ]
 
-{ #category : #'entity creation' }
+{ #category : 'entity creation' }
 FmxSQLSymbolResolutionVisitor >> createFmxSQLColumnAliasNamed: aString forDerivedTable: aFmxSQLDerivedTable nodeForReference: aPSQLASTNode [
 	| alias |
 	alias := (self createEntity: FmxSQLColumnAlias)
@@ -101,12 +255,12 @@ FmxSQLSymbolResolutionVisitor >> createFmxSQLColumnAliasNamed: aString forDerive
 	^ alias
 ]
 
-{ #category : #'entity creation' }
+{ #category : 'entity creation' }
 FmxSQLSymbolResolutionVisitor >> createQueryContainedByCurrentEntity: aClass from: anASTNode [
 	| newQuery currentEntity |
 	newQuery := self createEntity: aClass from: anASTNode.
 	currentEntity := self currentEntity.
-	currentEntity isQueryContainer
+	(currentEntity isKindOf: FmxSQLDerivedTable) ifTrue: [ currentEntity sqlQuery: newQuery. ^ newQuery ]. currentEntity isQueryContainer
 		ifTrue:
 			[ "If current entity is a query container, we can directly set the entity as contained by it" newQuery container: currentEntity ]
 		ifFalse: [ "Otherwise we need to create a reference to a DerivedTable"
@@ -120,7 +274,7 @@ FmxSQLSymbolResolutionVisitor >> createQueryContainedByCurrentEntity: aClass fro
 	^ newQuery
 ]
 
-{ #category : #'convenient linking' }
+{ #category : 'entity creation' }
 FmxSQLSymbolResolutionVisitor >> createReferenceTo: anEntity from: aPSQLASTNode [
 	| anchor reference |
 	anchor := self createSourceAnchorFrom: aPSQLASTNode.
@@ -130,11 +284,25 @@ FmxSQLSymbolResolutionVisitor >> createReferenceTo: anEntity from: aPSQLASTNode 
 		
 	reference isColumnReference
 		ifTrue: [ reference isWildCardReference: aPSQLASTNode isWildCard ].
-	^ reference
+	(reference isKindOf: FmxSQLReference) ifFalse: [ ^ reference ]. reference sourceAnchorIsExact: dynamicAnchorIsExact. reference isDynamic: dynamicValue isNotNil; isPotential: (potentialContext or: [ dynamicPotential ]); analysisSource: (dynamicValue ifNil: [ 'static' ] ifNotNil: [ dynamicValue unresolvedPlaceholders isEmpty ifTrue: [ 'dynamic-literal' ] ifFalse: [ 'dynamic-template' ] ]). ^ reference
 ]
 
-{ #category : #'entity creation' }
-FmxSQLSymbolResolutionVisitor >> createSourceAnchorFrom: aPSQLASTNode [
+{ #category : 'entity creation' }
+FmxSQLSymbolResolutionVisitor >> createSourceAnchorFrom: aNode [
+ | mapping anchor | dynamicAnchorIsExact := true.
+ dynamicValue ifNil: [ ^ self createStaticSourceAnchorFrom: aNode ].
+ mapping := dynamicValue sourceMappingForStart: aNode startPosition end: aNode endPosition.
+ mapping ifNil: [
+  dynamicAnchorIsExact := false.
+  ^ self createStaticSourceAnchorFrom: dynamicFallbackNode ].
+ (mapping at: #isExact) ifFalse: [ dynamicAnchorIsExact := false ].
+ anchor := self createEntity: FmxSQLEntitySourceAnchor.
+ ^ anchor start: (mapping at: #start); end: (mapping at: #end);
+  entity: (self view ifNil: [ self function ]); yourself
+]
+
+{ #category : 'entity creation' }
+FmxSQLSymbolResolutionVisitor >> createStaticSourceAnchorFrom: aPSQLASTNode [
 	^ (self createEntity: FmxSQLEntitySourceAnchor)
 		start: aPSQLASTNode startPosition;
 		end: aPSQLASTNode endPosition;
@@ -146,12 +314,27 @@ FmxSQLSymbolResolutionVisitor >> createSourceAnchorFrom: aPSQLASTNode [
 		yourself
 ]
 
-{ #category : #accessing }
+{ #category : 'accessing' }
 FmxSQLSymbolResolutionVisitor >> currentEntity: anEntity [
 	^ self solver pushScope: (SREntityScope currentEntity: anEntity)
 ]
 
-{ #category : #'entity creation' }
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> defineRelationAlias: aliasNode for: table [
+	(aliasNode isNil or: [ aliasNode isKindOf: PSQLASTTableAlias ]) ifTrue: [ ^ self ].
+	self solver defineAliasInCurrentScope:
+		(self createFmxSQLAliasNamed: (self visit: aliasNode) forCurrentEntity: table nodeForReference: aliasNode)
+		for: table
+]
+
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> dynamicValue: aValue sourceNode: aNode potential: aBoolean [
+ dynamicValue := aValue.
+ dynamicFallbackNode := aNode.
+ dynamicPotential := aBoolean
+]
+
+{ #category : 'entity creation' }
 FmxSQLSymbolResolutionVisitor >> ensureNewOrOldLocalVariableWellSetFor: identifiers [
 	|localVariable |
 	self assert: (self isNewOrOldIdentifier: identifiers).
@@ -185,13 +368,13 @@ FmxSQLSymbolResolutionVisitor >> ensureNewOrOldLocalVariableWellSetFor: identifi
 				columnsContainer: localVariable ]
 ]
 
-{ #category : #accessing }
+{ #category : 'accessing' }
 FmxSQLSymbolResolutionVisitor >> errorReport [
 	errorReport ifNil: [ errorReport := SRParsingReport new ].
 	^ errorReport
 ]
 
-{ #category : #finding }
+{ #category : 'finding' }
 FmxSQLSymbolResolutionVisitor >> findStoredProcedureNamed: anIdentifier [
 	"The next conditional branching is needed because of PostgreSQL treatement of identifiers.
 	 If you define an identifier between "", it is case-sensitive, else it is not."
@@ -200,20 +383,22 @@ FmxSQLSymbolResolutionVisitor >> findStoredProcedureNamed: anIdentifier [
 		ifFalse: [ ^ (self model allWithType: FmxSQLStoredProcedure) detect: [ :aFunction | aFunction name asLowercase = anIdentifier ] ]
 ]
 
-{ #category : #finding }
+{ #category : 'finding' }
 FmxSQLSymbolResolutionVisitor >> findTableNamed: anIdentifier [ 
 	(anIdentifier isKindOf: FmxSQLTable) ifTrue: [ ^ anIdentifier ].
 	^ (self model allWithType: FmxSQLTable) detect: [ :table | table name = anIdentifier ]  .
 ]
 
-{ #category : #finding }
-FmxSQLSymbolResolutionVisitor >> findTableOrViewNamed: aString [
-	^ [ self findTableNamed: aString ]
-		on: NotFound
-		do: [ self findViewNamed: aString ]
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> findTableOrViewNamed: identifier [
+	| candidates |
+	candidates := self tableOrViewCandidatesNamed: identifier.
+	candidates size = 1 ifTrue: [ ^ candidates first ].
+	candidates ifNotEmpty: [ self warnAmbiguousRelation: identifier candidates: candidates ].
+	^ NotFound signalFor: identifier in: candidates
 ]
 
-{ #category : #finding }
+{ #category : 'finding' }
 FmxSQLSymbolResolutionVisitor >> findTypeNamed: aName [
 	^ [ self findTableOrViewNamed: aName ]
 		on: NotFound
@@ -222,44 +407,67 @@ FmxSQLSymbolResolutionVisitor >> findTypeNamed: aName [
 				ifNone: [ (self createEntity: FmxSQLType) name: aName ] ]
 ]
 
-{ #category : #finding }
+{ #category : 'finding' }
 FmxSQLSymbolResolutionVisitor >> findViewNamed: anIdentifier [
 	(anIdentifier isKindOf: FmxSQLView) ifTrue: [ ^ anIdentifier ].
 	^ (self model allWithType: FmxSQLView) detect: [ :table | table name = anIdentifier ]
 ]
 
-{ #category : #accessing }
+{ #category : 'accessing' }
 FmxSQLSymbolResolutionVisitor >> function [
 	^ function
 ]
 
-{ #category : #accessing }
+{ #category : 'accessing' }
 FmxSQLSymbolResolutionVisitor >> function: anObject [
 	function := anObject.
 	self currentEntity: function
 ]
 
-{ #category : #initialization }
+{ #category : 'initialization' }
 FmxSQLSymbolResolutionVisitor >> initialiseSolver [
 	solver := SRReferencesSolver new
 ]
 
-{ #category : #testing }
+{ #category : 'initialization' }
+FmxSQLSymbolResolutionVisitor >> initialize [
+ super initialize.
+ potentialContext := false.
+ dynamicPotential := false
+]
+
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> invalidateLiteralTarget: aNode [
+	(self literalTargetName: aNode) ifNotNil: [ :name | self literalBindings at: name put: (Set with: nil) ]
+]
+
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> isDynamicPlaceholder: aName [
+ ^ dynamicValue isNotNil and: [ aName isString and: [
+  dynamicValue unresolvedPlaceholders includes: aName ] ]
+]
+
+{ #category : 'testing' }
+FmxSQLSymbolResolutionVisitor >> isDynamicPlaceholderNode: aNode [
+ ^ aNode isNotNil and: [ aNode isIdentifier and: [ self isDynamicPlaceholder: (self visit: aNode) ] ]
+]
+
+{ #category : 'testing' }
 FmxSQLSymbolResolutionVisitor >> isImplicitVariable: anIdentifier [
 	^ #('found' 'others') includes: anIdentifier
 ]
 
-{ #category : #testing }
+{ #category : 'testing' }
 FmxSQLSymbolResolutionVisitor >> isNewOrOldIdentifier: aPSQIdentifierWithNode [
 	^ #('new' 'old') includes: aPSQIdentifierWithNode identifier
 ]
 
-{ #category : #'convenient linking' }
+{ #category : 'convenient linking' }
 FmxSQLSymbolResolutionVisitor >> linkReferencedEntities: aSRIdentifierWithNode [
 	^ self linkReferencedEntities: aSRIdentifierWithNode withQualifiedReference: (self createEntity: FmxSQLNullQualifiedReference)
 ]
 
-{ #category : #'convenient linking' }
+{ #category : 'convenient linking' }
 FmxSQLSymbolResolutionVisitor >> linkReferencedEntities: aSRIdentifierWithNode withQualifiedReference: aQualifiedReference [
 	|reference|
 	reference := aQualifiedReference.
@@ -270,12 +478,92 @@ FmxSQLSymbolResolutionVisitor >> linkReferencedEntities: aSRIdentifierWithNode w
 		ifFalse: [ self linkReferencedEntities: aSRIdentifierWithNode next withQualifiedReference: reference ]
 ]
 
-{ #category : #accessing }
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> linkRoutineNamed: routineName inNamespace: namespaceName from: aNode [
+ | candidates call |
+ candidates := (self model allWithSubTypesOf: FmxSQLStoredProcedure) select: [ :routine |
+  routine name = routineName and: [ namespaceName isNil or: [
+   routine parentNamespace isNotNil and: [ routine parentNamespace name = namespaceName ] ] ] ].
+ candidates ifEmpty: [
+  self errorReport addError: (Error new messageText: 'Unresolved routine call: ', routineName).
+  ^ self ].
+ call := self createReferenceTo: candidates first from: aNode.
+ call candidates: candidates asArray.
+ candidates size > 1 ifTrue: [ call isPotential: true.
+  self errorReport addWarning: (Warning new messageText:
+   'Unresolved overload or search_path for ', routineName, ': ', candidates size asString, ' candidates') ].
+ ^ call
+]
+
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> literalBindings [
+ ^ literalBindings ifNil: [ literalBindings := Dictionary new ]
+]
+
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> literalTargetName: aNode [
+	aNode ifNil: [ ^ nil ].
+	aNode isIdentifier ifTrue: [ ^ self visit: aNode ].
+	aNode isAttributeAccess ifTrue: [ ^ self literalTargetName: aNode accessed ].
+	aNode isSubscript ifTrue: [ ^ self literalTargetName: aNode target ].
+	^ nil
+]
+
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> literalWritesIn: aNode excluding: excludedNames do: aBlock [
+	| nestedExclusions |
+	aNode ifNil: [ ^ self ].
+	aNode isAssignment ifTrue: [
+		(self literalTargetName: aNode target) ifNotNil: [ :name |
+			(excludedNames includes: name) ifFalse: [ aBlock value: name value: aNode toAssign ] ].
+		^ self ].
+	(aNode isBlock or: [ aNode isExceptionHandler ]) ifTrue: [
+		nestedExclusions := excludedNames copy.
+		(aNode declarations ifNil: [ #() ]) do: [ :declaration |
+			nestedExclusions add: (self literalTargetName: declaration identifier) ].
+		aNode statements do: [ :statement | self literalWritesIn: statement excluding: nestedExclusions do: aBlock ].
+		aNode isExceptionHandler ifTrue: [ aNode exceptionCases do: [ :handler | self literalWritesIn: handler excluding: nestedExclusions do: aBlock ] ].
+		^ self ].
+	aNode isForLoop ifTrue: [
+		nestedExclusions := excludedNames copy add: (self literalTargetName: aNode target); yourself.
+		aNode statements do: [ :statement | self literalWritesIn: statement excluding: nestedExclusions do: aBlock ].
+		^ self ].
+	(aNode isArrayLoop or: [ aNode isQueryResultsLoop ]) ifTrue: [
+		(self literalTargetName: aNode target) ifNotNil: [ :name |
+			(excludedNames includes: name) ifFalse: [ aBlock value: name value: nil ] ] ].
+	(aNode isKindOf: PSQLPlpgSQLASTExecuteStatement) ifTrue: [
+		(self literalTargetName: aNode intoVariable) ifNotNil: [ :name |
+			(excludedNames includes: name) ifFalse: [ aBlock value: name value: nil ] ] ].
+	aNode isIntoClause ifTrue: [
+		(self literalTargetName: aNode newTable) ifNotNil: [ :name |
+			(excludedNames includes: name) ifFalse: [ aBlock value: name value: nil ] ] ].
+	aNode isCursorFetch ifTrue: [ aNode targets do: [ :target |
+		(self literalTargetName: target) ifNotNil: [ :name |
+			(excludedNames includes: name) ifFalse: [ aBlock value: name value: nil ] ] ] ].
+	aNode childrenDo: [ :child | self literalWritesIn: child excluding: excludedNames do: aBlock ]
+]
+
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> mergeLiteralBindings: alternatives [
+ | keys merged |
+ keys := Set new.
+ alternatives do: [ :bindings | keys addAll: bindings keys ].
+ merged := Dictionary new.
+ keys do: [ :key |
+  | values |
+  values := Set new.
+  alternatives do: [ :bindings |
+   values addAll: (bindings at: key ifAbsent: [ Set with: nil ]) ].
+  merged at: key put: values ].
+ literalBindings := merged
+]
+
+{ #category : 'accessing' }
 FmxSQLSymbolResolutionVisitor >> model [
 	^ model
 ]
 
-{ #category : #accessing }
+{ #category : 'accessing' }
 FmxSQLSymbolResolutionVisitor >> model: anObject [
 	model := anObject.
 	self initialiseSolver.
@@ -283,7 +571,39 @@ FmxSQLSymbolResolutionVisitor >> model: anObject [
 		pushEntitiesAsScope: (model allWithType: FmxSQLNamespace) , (model allWithType: FmxSQLTable) , (model allWithType: FmxSQLView)
 ]
 
-{ #category : #resolution }
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> projectedColumnNameFrom: node [
+	(node isKindOf: PSQLASTAliasDefinition) ifTrue: [ ^ self visit: node alias ].
+	node isAttributeAccess ifTrue: [
+		^ self visit: (node attributeIdentifier ifNil: [ node accessed ]) ].
+	(node isFunctionCall or: [ node isAggregateFunctionCall ]) ifTrue: [
+		^ self visit: (node functionIdentifier isAttributeAccess
+			ifTrue: [ node functionIdentifier attributeIdentifier ]
+			ifFalse: [ node functionIdentifier ]) ].
+	^ nil
+]
+
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> referenceRelationFrom: aNode [
+	| identifier candidates query |
+	identifier := self visit: aNode.
+	(identifier isNil or: [ self isDynamicPlaceholder: identifier ]) ifTrue: [ ^ nil ].
+	candidates := self tableOrViewCandidatesNamed: identifier.
+	candidates ifEmpty: [
+		self errorReport addError: (Error new messageText: 'Unresolved relation: ' , identifier asString).
+		^ nil ].
+	candidates size = 1 ifTrue: [
+		identifier isString ifTrue: [ self createReferenceTo: candidates first from: aNode ].
+		^ candidates first ].
+	self warnAmbiguousRelation: identifier candidates: candidates.
+	query := (self solver detect: [ :scope | scope entity isKindOf: FmxSQLCRUDQuery ]) entity.
+	self useCurrentEntity: query during: [
+		candidates do: [ :candidate |
+			(self createReferenceTo: candidate from: aNode) isPotential: true ] ].
+	^ nil
+]
+
+{ #category : 'resolution' }
 FmxSQLSymbolResolutionVisitor >> resolveAndLink: identifiers [ 
 	self resolve: identifiers.
 	self flag: #TODO. "Needs refactoring to remove duplication with #resolveAndLinkSilently:"
@@ -295,7 +615,7 @@ FmxSQLSymbolResolutionVisitor >> resolveAndLink: identifiers [
 			self createReferenceTo: identifiers entity from: identifiers node ].
 ]
 
-{ #category : #resolution }
+{ #category : 'resolution' }
 FmxSQLSymbolResolutionVisitor >> resolveAndLinkSilently: identifiers [ 
 	self resolveSilently: identifiers.
 	self flag: #TODO. "Needs refactoring to remove duplication with #resolveAndLink:"
@@ -307,70 +627,126 @@ FmxSQLSymbolResolutionVisitor >> resolveAndLinkSilently: identifiers [
 			self createReferenceTo: identifiers entity from: identifiers node ].
 ]
 
-{ #category : #resolution }
+{ #category : 'resolution' }
 FmxSQLSymbolResolutionVisitor >> resolveSilently: identifiers [
 	self errorReport
 		catch: SRReferencesInconsistencies , SRReferencesNotFound
 		during: [ self resolve: identifiers ]
 ]
 
-{ #category : #testing }
+{ #category : 'testing' }
 FmxSQLSymbolResolutionVisitor >> shouldRejectIdentifiers: aPSQIdentifierWithNode [
 	^ #('true' 'false' 'array') includes: aPSQIdentifierWithNode identifier
 ]
 
-{ #category : #accessing }
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> tableOrViewCandidatesNamed: identifier [
+	(identifier isNil or: [ self isDynamicPlaceholder: identifier ]) ifTrue: [ ^ #() ].
+	identifier isString ifFalse: [ ^ { identifier } ].
+	commonTableScopes ifNotNil: [
+		commonTableScopes reverseDo: [ :scope |
+			scope at: identifier ifPresent: [ :table | ^ { table } ] ] ].
+	^ ((self model allWithType: FmxSQLTable) , (self model allWithType: FmxSQLView))
+		select: [ :table | table name = identifier ]
+]
+
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> templatesFor: expression [
+ ^ FmxSQLDynamicSQLTemplateEvaluator new templatesFor: expression bindings: (hasUntrackedAliases = true ifTrue: [Dictionary new] ifFalse: [self literalBindings])
+]
+
+{ #category : 'visiting-private' }
+FmxSQLSymbolResolutionVisitor >> useCurrentEntity: anEntity during: aBlock [
+ | previousScopes entityScope |
+ previousScopes := self solver scopes copy.
+ entityScope := self currentEntity: anEntity.
+ [ aBlock value ] on: Error do: [ :error | self solver scopes: previousScopes. error pass ].
+ self assert: self solver topScope = entityScope.
+ self popScope.
+ ^ anEntity
+]
+
+{ #category : 'accessing' }
 FmxSQLSymbolResolutionVisitor >> view [
 	^ view
 ]
 
-{ #category : #accessing }
+{ #category : 'accessing' }
 FmxSQLSymbolResolutionVisitor >> view: anObject [
 	view := anObject.
 	self currentEntity: anObject
 ]
 
-{ #category : #'visiting - convenience' }
+{ #category : 'visiting - convenience' }
 FmxSQLSymbolResolutionVisitor >> visit: aNode [ 
 	^ self visit: aNode thenDo: [:res | res ]
 ]
 
-{ #category : #'visiting - convenience' }
+{ #category : 'visiting - convenience' }
 FmxSQLSymbolResolutionVisitor >> visit: nilOrNode thenDo: aBlockClosure [
 	^ nilOrNode ifNotNil: [ ^ aBlockClosure value: (nilOrNode acceptVisitor: self) ]
 ]
 
-{ #category : #'visiting - convenience' }
+{ #category : 'visiting - convenience' }
 FmxSQLSymbolResolutionVisitor >> visitAll: aCollection [
 	^ self visitAll: aCollection thenDoForEach: [ :e |  ]
 ]
 
-{ #category : #'visiting - convenience' }
+{ #category : 'visiting - convenience' }
 FmxSQLSymbolResolutionVisitor >> visitAll: aCollection thenDoForEach: aBlockClosure [
 	aCollection ifNotNil: [ aCollection do: [ :aNode | self visit: aNode thenDo: aBlockClosure ] ]
 ]
 
-{ #category : #'visiting - convenience' }
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitConditional: aNode [
+ | before outcomes previousPotential |
+ before := self literalBindings copy.
+ outcomes := OrderedCollection new.
+ previousPotential := potentialContext.
+ potentialContext := true.
+ [
+  aNode conditionToStatements do: [ :branch |
+   literalBindings := before copy.
+   self visit: branch.
+   outcomes add: literalBindings copy ].
+  literalBindings := before copy.
+  self visitAll: aNode elseStatements.
+  outcomes add: literalBindings copy.
+  self mergeLiteralBindings: outcomes
+ ] ensure: [ potentialContext := previousPotential ]
+]
+
+{ #category : 'visiting - convenience' }
 FmxSQLSymbolResolutionVisitor >> visitExpression: anExpressionNode [
 	self flag: #TODO. "Temporary. Quite sure to put that in the top of the context stack"
 	^ self visit: anExpressionNode thenDo: [ :res | res ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitLoopDuring: aBlock [
+	| before previousPotential after |
+	before := self literalBindings copy.
+	previousPotential := potentialContext.
+	potentialContext := true.
+	[ aBlock value.
+		after := self literalBindings copy.
+		self mergeLiteralBindings: { before. after }
+	] ensure: [ potentialContext := previousPotential ]
+]
+
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQASTNull: aPSQLASTNull [ 
 	^ aPSQLASTNull 
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLASTAggregateFunctionCall: aPSQLASTAggregateFunctionCall [
-	self errorReport
-		catch: NotFound
-		during: [ self createReferenceTo: (self findStoredProcedureNamed: (self visit: aPSQLASTAggregateFunctionCall functionIdentifier)) from: aPSQLASTAggregateFunctionCall ].
-	self visitAll: aPSQLASTAggregateFunctionCall expressions.
-	self visit: aPSQLASTAggregateFunctionCall orderByClause
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLASTAggregateFunctionCall: aNode [
+ self linkRoutineNamed: (self visit: aNode functionIdentifier) inNamespace: nil from: aNode.
+ self visitAll: aNode expressions.
+ self visit: aNode orderByClause
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTAliasDefinition: aPSQLASTAliasDefinition [
 	|references referencesDiff visitResult referencesGroup alias|
 	references := OrderedCollection new.
@@ -399,31 +775,31 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLASTAliasDefinition: aPSQLASTAliasDefin
 	^ PSQLEntityToBeAliased alias: alias entity: referencesGroup astNode: aPSQLASTAliasDefinition definition
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTAllClause: aPSQLASTAllClause [
 	aPSQLASTAllClause childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLASTAlternativeSelectIntoQuery: aPSQLASTAlternativeSelectIntoQuery [
-	^ self visitPSQLASTSelectQuery: aPSQLASTAlternativeSelectIntoQuery
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLASTAlternativeSelectIntoQuery: aNode [
+	^ self visitPSQLASTSelectIntoQuery: aNode
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTArgument: aPSQLASTArgument [
 	self flag: #TODO.	"Maybe we can do more with the parameter name in the linking"
 	^ self visit: aPSQLASTArgument parameterValue
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTArrayConstructor: aPSQLASTArrayConstructor [
 	aPSQLASTArrayConstructor childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTAttributeAccess: aPSQLASTAttributeAccess [
 	| identifiers |
-	identifiers := nil.
+	((self isDynamicPlaceholderNode: aPSQLASTAttributeAccess attributeIdentifier) or: [ self isDynamicPlaceholderNode: aPSQLASTAttributeAccess accessed ]) ifTrue: [ ^ nil ]. identifiers := nil.
 	self
 		visit: aPSQLASTAttributeAccess attributeIdentifier
 		thenDo: [ :identifier | identifiers := SRIdentifierWithNode identifier: identifier node: aPSQLASTAttributeAccess attributeIdentifier next: identifiers ].
@@ -453,44 +829,44 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLASTAttributeAccess: aPSQLASTAttributeA
 	^ identifiers targetEntity
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTBinaryOperator: aPSQLASTBinaryOperator [
 	aPSQLASTBinaryOperator childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTCaseExpression: aPSQLASTCaseExpression [
 	aPSQLASTCaseExpression childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTCaseToExpression: aPSQLASTCaseToExpression [
 	aPSQLASTCaseToExpression childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTCastExpression: aPSQLASTCastExpression [ 
 	aPSQLASTCastExpression childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTColumnDefinition: aPSQLASTColumnDefinition [
 	self flag: #TODO.	"ask for column definition representation in model"
 	self visit: aPSQLASTColumnDefinition columnName.
 	self visit: aPSQLASTColumnDefinition type
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTCompositeValue: aPSQLASTCompositeValue [
 	aPSQLASTCompositeValue childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTConditionToExpression: aPSQLASTConditionToExpression [
 	aPSQLASTConditionToExpression childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTConditionalExpression: aPSQLASTConditionalExpression [
 	aPSQLASTConditionalExpression conditionsToExpressions
 		do: [ :aConditionToExpresion | 
@@ -499,12 +875,12 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLASTConditionalExpression: aPSQLASTCond
 	self visitExpression: aPSQLASTConditionalExpression elseExpression
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTConflictAction: aPSQLASTConflictAction [
 	aPSQLASTConflictAction childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTCursorParameter: aPSQLASTCursorParameter [
 	| parameter |
 	parameter := self createEntity: FmxSQLCursorParameter from: aPSQLASTCursorParameter.
@@ -515,80 +891,80 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLASTCursorParameter: aPSQLASTCursorPara
 	^ parameter
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTDefaultValue: aPSQLASTDefaultValue [
 	aPSQLASTDefaultValue childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTDefaultValues: aPSQLASTDefaultValues [
 	aPSQLASTDefaultValues childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTDeleteQuery: aPSQLASTDeleteQuery [
-	| scopeManager |
-	scopeManager := self solver createScopeManager.
-	self
-		useCurrentEntity: (self createQueryContainedByCurrentEntity: FmxSQLDeleteQuery from: aPSQLASTDeleteQuery)
-		during: [ "First we create the from clause of the query"
-			self
-				visit: aPSQLASTDeleteQuery tableName
-				thenDo: [ :tableName | "Here we create manually the FROM clause because in the AST we do not model the FROM clause of a DELETE query with a node. We directly store the identifier of the table." 
-					| fromClause fromClauseScope |
-					fromClause := self createEntity: FmxSQLFromClause from: aPSQLASTDeleteQuery tableName.
-					fromClause sqlQuery: self currentEntity.
-					fromClauseScope := SREntityScope currentEntity: fromClause.
-					scopeManager pushScope: fromClauseScope andDoAsCurrentEntity: [ self createReferenceTo: (self findTableOrViewNamed: tableName) from: aPSQLASTDeleteQuery tableName ].
-					 ].
-			self visit: aPSQLASTDeleteQuery withClause thenDo: [ :withClause | scopeManager pushScope: withClause ].
-			self visit: aPSQLASTDeleteQuery usingList thenDo: [ :usingScope | scopeManager pushScope: usingScope ].
-			self visit: aPSQLASTDeleteQuery whereClause.
-			self visit: aPSQLASTDeleteQuery returningClause.
-			scopeManager clear ]
+ ^ self withCommonTableScopeDuring: [ self analysePSQLASTDeleteQuery: aPSQLASTDeleteQuery ]
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLASTDistinctClause: aPSQLASTDistinctClause [
-	self flag: #TODO. "We do not have a distinct clause yet... Needs to be fixed in the MM."
-	"aPSQLASTDistinctClause childrenDo: [:aChild | aChild acceptVisitor: self]"
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLASTDistinctClause: aNode [
+ aNode childrenDo: [ :child | self visit: child ]
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLASTExceptClause: aPSQLASTExceptClause [
-	Halt now.
-	aPSQLASTExceptClause childrenDo: [:aChild | aChild acceptVisitor: self]
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLASTExceptClause: aNode [
+ self useCurrentEntity: (self createClause: FmxSQLExceptClause from: aNode)
+  during: [ aNode childrenDo: [ :child | self visit: child ] ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTExceptionCase: aPSQLASTExceptionCase [
 	self visit: aPSQLASTExceptionCase exception.
 	self visitAll: aPSQLASTExceptionCase statements
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLASTExceptionHandler: aPSQLASTExceptionHandler [
-	self visitAll: aPSQLASTExceptionHandler declarations.
-	self visitAll: aPSQLASTExceptionHandler statements.
-	self visitAll: aPSQLASTExceptionHandler exceptionCases
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLASTExceptionHandler: aNode [
+	| previousPotential |
+	previousPotential := potentialContext.
+	potentialContext := true.
+	[
+		self withLiteralDeclarations: aNode declarations during: [
+			| prefixes normalExit handlerEntry outcomes |
+			prefixes := OrderedCollection with: self literalBindings copy.
+			aNode statements do: [ :statement |
+				self visit: statement.
+				prefixes add: self literalBindings copy ].
+			normalExit := self literalBindings copy.
+			self mergeLiteralBindings: prefixes.
+			self widenLiteralBindingsFor: aNode statements.
+			handlerEntry := self literalBindings copy.
+			outcomes := OrderedCollection with: normalExit.
+			aNode exceptionCases do: [ :handler |
+				literalBindings := handlerEntry copy.
+				self visit: handler.
+				outcomes add: self literalBindings copy ].
+			self mergeLiteralBindings: outcomes ]
+	] ensure: [ potentialContext := previousPotential ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTExtractFunctionCall: aPSQLASTExtractFunctionCall [
 	^ self visit: aPSQLASTExtractFunctionCall parameter
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLASTFetchClause: aPSQLASTFetchClause [
-	aPSQLASTFetchClause childrenDo: [:aChild | aChild acceptVisitor: self]
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLASTFetchClause: aNode [
+ self useCurrentEntity: (self createClause: FmxSQLLimitClause from: aNode)
+  during: [ aNode childrenDo: [ :child | self visit: child ] ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTForClause: aPSQLASTForClause [
 	aPSQLASTForClause childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTFromClause: aPSQLASTFromClause [
 	| fromScope |
 	self
@@ -598,17 +974,23 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLASTFromClause: aPSQLASTFromClause [
 	^ fromScope
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLASTFromClauseItemType1: aPSQLASTFromClauseItemType1 [
-	| table |
-	table := self findTableOrViewNamed: (self visit: aPSQLASTFromClauseItemType1 tableName).
-	self visit: aPSQLASTFromClauseItemType1 alias thenDo: [ :alias |
-		self solver defineAliasInCurrentScope: (self createFmxSQLAliasNamed: alias forCurrentEntity: table nodeForReference: aPSQLASTFromClauseItemType1 tableName) for: table ].
-	self visitAll: aPSQLASTFromClauseItemType1 columnAliases thenDoForEach: [ :columnAlias | Halt now	"Alias not managed now" ].
-	^ self createReferenceTo: table from: aPSQLASTFromClauseItemType1 tableName
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLASTFromClauseItemType1: aNode [
+	| table alias |
+	table := self referenceRelationFrom: aNode tableName.
+	table ifNil: [ ^ self ].
+	aNode alias ifNotNil: [
+		alias := self createFmxSQLAliasNamed: (self visit: aNode alias) forCurrentEntity: table nodeForReference: aNode tableName.
+		self solver defineAliasInCurrentScope: alias for: table ].
+	(aNode columnAliases ifNil: [ #() ]) ifNotEmpty: [
+		alias ifNil: [
+			alias := self createFmxSQLAliasNamed: table name forCurrentEntity: table nodeForReference: aNode tableName.
+			self solver defineAliasInCurrentScope: alias for: table ].
+		self visitAll: aNode columnAliases thenDoForEach: [ :columnName |
+			(self createEntity: FmxSQLColumnAlias) name: columnName; columnsContainerAlias: alias ] ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTFromClauseItemType2: aPSQLASTFromClauseItemType2 [
 	| alias fmxAlias valueOrSelect derivedTable |
 	alias := self visit: aPSQLASTFromClauseItemType2 alias.
@@ -627,22 +1009,22 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLASTFromClauseItemType2: aPSQLASTFromCl
 			columnsContainerAlias: fmxAlias ].
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTFromClauseItemType3: aPSQLASTFromClauseItemType3 [
 	aPSQLASTFromClauseItemType3 childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTFromClauseItemType4: aPSQLASTFromClauseItemType4 [
 	aPSQLASTFromClauseItemType4 childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTFromClauseItemType5: aPSQLASTFromClauseItemType5 [
 	aPSQLASTFromClauseItemType5 childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTFromClauseItemType6: aPSQLASTFromClauseItemType6 [
 	self visit: aPSQLASTFromClauseItemType6 leftFromItem.
 	self visit: aPSQLASTFromClauseItemType6 rightFromItem.
@@ -650,48 +1032,39 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLASTFromClauseItemType6: aPSQLASTFromCl
 	self visit: aPSQLASTFromClauseItemType6 usingList.
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTFromClauseItemType7: aPSQLASTFromClauseItemType7 [
 	aPSQLASTFromClauseItemType7 childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTFunctionCall: aNode [
-	| identifier namespaceName routineName candidates call |
-	identifier := aNode functionIdentifier.
-	(identifier isKindOf: PSQLASTAttributeAccess)
-		ifTrue: [
-			namespaceName := self visit: identifier accessed.
-			routineName := self visit: identifier attributeIdentifier ]
-		ifFalse: [ routineName := self visit: identifier ].
-	candidates := (self model allWithSubTypesOf: FmxSQLStoredProcedure) select: [ :routine |
-		routine name = routineName and: [ namespaceName isNil or: [
-			routine parentNamespace notNil and: [ routine parentNamespace name = namespaceName ] ] ] ].
-	candidates ifEmpty: [
-		self errorReport addError: (Error new messageText: 'Unresolved routine call: ', routineName) ]
-	ifNotEmpty: [
-		call := self createReferenceTo: candidates first from: aNode.
-		call candidates: candidates asArray.
-		candidates size > 1 ifTrue: [
-			self errorReport addWarning: (Warning new messageText:
-				'Unresolved overload or search_path for ', routineName, ': ', candidates size asString, ' candidates') ] ].
-	self visitAll: aNode argumentsList.
-	self visitAll: aNode argumentsDictionary values
+ | identifier namespaceName routineName |
+ identifier := aNode functionIdentifier.
+ identifier isAttributeAccess
+  ifTrue: [
+   namespaceName := self visit: identifier accessed.
+   routineName := self visit: identifier attributeIdentifier ]
+  ifFalse: [ routineName := self visit: identifier ].
+ self linkRoutineNamed: routineName inNamespace: namespaceName from: aNode.
+ self visitAll: aNode argumentsList.
+ self visitAll: aNode argumentsDictionary values
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTGroupByClause: aPSQLASTGroupByClause [
 	self
 		useCurrentEntity: (self createClause: FmxSQLGroupByClause from: aPSQLASTGroupByClause)
 		during: [ self visitAll: aPSQLASTGroupByClause expressions ]
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLASTHavingClause: aPSQLASTHavingClause [
-	aPSQLASTHavingClause childrenDo: [:aChild | aChild acceptVisitor: self]
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLASTHavingClause: aNode [
+ self useCurrentEntity: (self createClause: FmxSQLHavingClause from: aNode)
+  during: [ aNode childrenDo: [ :child | self visit: child ] ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTIdentifier: aPSQLASTIdentifier [
 	| identifier |
 	identifier := aPSQLASTIdentifier identifier.
@@ -700,94 +1073,82 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLASTIdentifier: aPSQLASTIdentifier [
 		ifFalse: [ identifier asLowercase ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTInsertQuery: aPSQLASTInsertQuery [
-	| insertQuery |
-	insertQuery := self createQueryContainedByCurrentEntity: FmxSQLInsertQuery from: aPSQLASTInsertQuery.
-	^ self
-		useCurrentEntity: insertQuery
-		during: [ self
-				useCurrentEntity: (self createClause: FmxSQLIntoClause from: aPSQLASTInsertQuery tableName)
-				during: [ self
-						visit: aPSQLASTInsertQuery tableName
-						thenDo: [ :visitResult | self createReferenceTo: (self findTableOrViewNamed: visitResult) from: aPSQLASTInsertQuery tableName ].
-					"The into clause add the table scope but only for the columns visit"
-					self visitAll: aPSQLASTInsertQuery columns ].
-			self visit: aPSQLASTInsertQuery withClause thenDo: [ :visitResult | Halt now ].
-			self visit: aPSQLASTInsertQuery returningClause thenDo: [ :visitResult | Halt now ].
-			self visit: aPSQLASTInsertQuery onConflictClause thenDo: [ :visitResult | Halt now ].
-			self visit: aPSQLASTInsertQuery valuesClause.
-			self visit: aPSQLASTInsertQuery alias thenDo: [ :visitResult | Halt now ] ]
+ ^ self withCommonTableScopeDuring: [ self analysePSQLASTInsertQuery: aPSQLASTInsertQuery ]
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLASTIntersectClause: aPSQLASTIntersectClause [
-	Halt now.
-	aPSQLASTIntersectClause childrenDo: [:aChild | aChild acceptVisitor: self]
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLASTIntersectClause: aNode [
+ self useCurrentEntity: (self createClause: FmxSQLIntersectClause from: aNode)
+  during: [ aNode childrenDo: [ :child | self visit: child ] ]
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLASTIntoClause: aPSQLASTIntoClause [
-	aPSQLASTIntoClause type ifNotNil: [ Halt now ].
-	^ self visit: aPSQLASTIntoClause newTable
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLASTIntoClause: aNode [
+	self invalidateLiteralTarget: aNode newTable.
+	^ self visit: aNode newTable
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTLimitClause: aPSQLASTLimitClause [
 	self
 		useCurrentEntity: (self createClause: FmxSQLLimitClause from: aPSQLASTLimitClause)
 		during: [ self visit: aPSQLASTLimitClause limit ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTNumericConstant: aPSQLASTNumericConstant [
 	(aPSQLASTNumericConstant content asNumber )
 	"Do nothing, we ignore the content of the constant, just check that it is a number"
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLASTOffsetClause: aPSQLASTOffsetClause [
-	aPSQLASTOffsetClause childrenDo: [:aChild | aChild acceptVisitor: self]
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLASTOffsetClause: aNode [
+ self useCurrentEntity: (self createClause: FmxSQLLimitClause from: aNode)
+  during: [ aNode childrenDo: [ :child | self visit: child ] ]
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLASTOnConflictClause: aPSQLASTOnConflictClause [
-	aPSQLASTOnConflictClause childrenDo: [:aChild | aChild acceptVisitor: self]
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLASTOnConflictClause: aNode [
+ self useCurrentEntity: (self createClause: FmxSQLOnConflictClause from: aNode)
+  during: [ aNode childrenDo: [ :child | self visit: child ] ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTOrderByClause: aPSQLASTOrderByClause [
 	self
 		useCurrentEntity: (self createClause: FmxSQLOrderByClause from: aPSQLASTOrderByClause)
 		during: [ self visitAll: aPSQLASTOrderByClause items ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTOrderByClauseItem: aPSQLASTOrderByClauseItem [
 	aPSQLASTOrderByClauseItem childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTParenthesedExpression: aPSQLASTParenthesedExpression [
 	^ self visit: aPSQLASTParenthesedExpression expression
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTPostfixOperator: aPSQLASTPostfixOperator [
 	aPSQLASTPostfixOperator childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTPrefixOperator: aPSQLASTPrefixOperator [
 	aPSQLASTPrefixOperator childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLASTReturningClause: aPSQLASTReturningClause [
-	aPSQLASTReturningClause childrenDo: [:aChild | aChild acceptVisitor: self]
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLASTReturningClause: aNode [
+ self useCurrentEntity: (self createClause: FmxSQLReturningClause from: aNode)
+  during: [ aNode childrenDo: [ :child | self visit: child ] ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTSelectIntoQuery: aPSQLASTSelectIntoQuery [
 	|toReturn recordLocalVariable |
 	toReturn := self visitPSQLASTSelectQuery: aPSQLASTSelectIntoQuery.
@@ -799,53 +1160,12 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLASTSelectIntoQuery: aPSQLASTSelectInto
 	^ toReturn
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTSelectQuery: aPSQLASTSelectQuery [
-	| selectQuery scopeManager selectClauseScope |
-	scopeManager := self solver createScopeManager.
-	selectQuery := self createQueryContainedByCurrentEntity: FmxSQLSelectQuery from: aPSQLASTSelectQuery.
-	"first we look at the from clause to resolve references"
-	self
-		useCurrentEntity: selectQuery
-		during: [ self
-				visit: aPSQLASTSelectQuery fromClause
-				thenDo: [ :fromScope | 
-					"I have to precise that the from clause scope is not the current entity anymore"
-					scopeManager pushScope: fromScope ].
-			self visit: aPSQLASTSelectQuery withClause thenDo: [ :visitResult | Halt now ].
-			self visit: aPSQLASTSelectQuery allOrDistinctClause thenDo: [ :visitResult | self flag: #TODO ].
-			self
-				useCurrentEntity:
-					((self createEntity: FmxSQLSelectClause)
-						sqlQuery: selectQuery;
-						yourself)
-				during: [ |aliasesToBeDefined|
-					aliasesToBeDefined := OrderedCollection new.
-					selectClauseScope := self solver topScope.
-					self visitAll: aPSQLASTSelectQuery columnsAndAliasesSelected thenDoForEach: [ :toBeAliasedOrOtherObject |
-						(toBeAliasedOrOtherObject isKindOf: PSQLAliasToBeCreated)
-							ifTrue: [ aliasesToBeDefined add: toBeAliasedOrOtherObject ]
-							ifFalse: [ 
-								(toBeAliasedOrOtherObject = self or: [ toBeAliasedOrOtherObject isKindOf: FmxSQLEntity ]) "If this is true, it just mean the visit needed to return nothing."
-									ifFalse: [ Warning signal: ('{1} was encountered in #visitPSQLASTSelectQuery:, in the SELECT treatment' format: { toBeAliasedOrOtherObject className } ) ] ] ].
-					aliasesToBeDefined do: [ :toBeAliasedOrOtherObject | toBeAliasedOrOtherObject beDefinedUsing: self ].
-					scopeManager pushScope: selectClauseScope ].
-			self visit: aPSQLASTSelectQuery whereClause.
-			self visit: aPSQLASTSelectQuery groupByClause.
-			self visit: aPSQLASTSelectQuery havingClause thenDo: [ :visitResult | Halt now ].
-			self visit: aPSQLASTSelectQuery windowClause thenDo: [ :visitResult | Halt now ].
-			self visit: aPSQLASTSelectQuery unionIntersectExceptClause.
-			self visit: aPSQLASTSelectQuery orderByClause.
-			self visit: aPSQLASTSelectQuery limitClause.
-			self visit: aPSQLASTSelectQuery offsetClause thenDo: [ :visitResult | Halt now ].
-			self visit: aPSQLASTSelectQuery fetchClause thenDo: [ :visitResult | Halt now ].
-			self visit: aPSQLASTSelectQuery forClause.
-			scopeManager clear ].
-	"Here we return the select clause scope to be used if it is in a using clause"
-	^ selectClauseScope
+ ^ self withCommonTableScopeDuring: [ self analysePSQLASTSelectQuery: aPSQLASTSelectQuery ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTSelectWhereClause: aPSQLASTSelectWhereClause [
 	| whereClause |
 	whereClause := self createEntity: FmxSQLWhereClause from: aPSQLASTSelectWhereClause.
@@ -856,51 +1176,51 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLASTSelectWhereClause: aPSQLASTSelectWh
 	^ whereClause
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTSetClause: aPSQLASTSetClause [
 	aPSQLASTSetClause childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTSetClauseItemType1: aPSQLASTSetClauseItemType1 [
 	aPSQLASTSetClauseItemType1 childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTSetClauseItemType2: aPSQLASTSetClauseItemType2 [
 	aPSQLASTSetClauseItemType2 childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTSetClauseItemType3: aPSQLASTSetClauseItemType3 [
 	aPSQLASTSetClauseItemType3 childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTStringConstant: aPSQLASTStringConstant [
 	"Ignoring constants for now".
 	^ aPSQLASTStringConstant 
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTSubscript: aPSQLASTSubscript [
 	self visit: aPSQLASTSubscript target.
 	self visit: aPSQLASTSubscript subscriptExpression
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTTableAlias: aPSQLASTTableAlias [
 	aPSQLASTTableAlias childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTUnionClause: aPSQLASTUnionClause [
 	self
 		useCurrentEntity: (self createClause: FmxSQLUnionClause from: aPSQLASTUnionClause)
 		during: [ self visit: aPSQLASTUnionClause selectQuery ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTUpdateDeleteWhereClause: aPSQLASTUpdateDeleteWhereClause [
 	| whereClause |
 	whereClause := self createClause: FmxSQLWhereClause from: aPSQLASTUpdateDeleteWhereClause.
@@ -910,38 +1230,12 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLASTUpdateDeleteWhereClause: aPSQLASTUp
 			self visit: aPSQLASTUpdateDeleteWhereClause currentOfCursor ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTUpdateQuery: aPSQLASTUpdateQuery [
-	| scopeManager |
-	scopeManager := self solver createScopeManager.
-	self
-		useCurrentEntity: (self createQueryContainedByCurrentEntity: FmxSQLUpdateQuery from: aPSQLASTUpdateQuery)
-		during: [ self
-				visit: aPSQLASTUpdateQuery fromClause
-				thenDo: [ :fromScope | 
-					"I have to precise that the from clause scope is not the current entity anymore"
-					scopeManager pushScope: fromScope ].
-			self
-				visit: aPSQLASTUpdateQuery tableName
-				thenDo: [ :tableName | 
-					|table|
-					table := self findTableOrViewNamed: tableName.
-					self currentEntity table: table.
-					scopeManager pushScope: (SREntityScope currentEntity: table) ].
-			self flag: #TODO;
-				useCurrentEntity:
-					((self createEntity: FmxSQLSetClause)
-						sqlQuery: self currentEntity;
-						yourself)
-				during: [ self visit: aPSQLASTUpdateQuery setClause ].
-			self visit: aPSQLASTUpdateQuery whereClause.
-			self visit: aPSQLASTUpdateQuery returningClause.
-			#(#alias #areDescendantTablesIncluded #hasOnly).
-			self flag: #TODO.	"manage thing in this table"
-			scopeManager clear ]
+ ^ self withCommonTableScopeDuring: [ self analysePSQLASTUpdateQuery: aPSQLASTUpdateQuery ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTUsingClause: aPSQLASTUsingClause [
 	| usingScope |
 	self
@@ -951,14 +1245,14 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLASTUsingClause: aPSQLASTUsingClause [
 	^ usingScope
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTValuesClause: aPSQLASTValuesClause [
 	self
 		useCurrentEntity: (self createClause: FmxSQLValuesClause from: aPSQLASTValuesClause)
 		during: [ self visit: aPSQLASTValuesClause values ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTValuesCommand: aPSQLASTValuesCommand [
 	self visitAll: aPSQLASTValuesCommand values.
 	^ PSQLASTValuesNullObject new
@@ -966,12 +1260,12 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLASTValuesCommand: aPSQLASTValuesComman
 		yourself
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTWhenExpression: aPSQLASTWhenExpression [ 
 	^ self visit: aPSQLASTWhenExpression expression
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTWildCard: aPSQLASTWildCard [
 	"Here we will create a reference on each accessible entities at the current scope"
 
@@ -979,25 +1273,43 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLASTWildCard: aPSQLASTWildCard [
 		do: [ :aReachableEntity | self createReferenceTo: aReachableEntity from: aPSQLASTWildCard ]
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLASTWithClause: aPSQLASTWithClause [
-	self flag: #todo.
-	aPSQLASTWithClause childrenDo: [:aChild | aChild acceptVisitor: self]
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLASTWithClause: aNode [
+	| scope tables |
+	scope := commonTableScopes last.
+	tables := aNode queries collect: [ :query | | table |
+		table := (self createEntity: FmxSQLDerivedTable)
+			name: (self visit: query alias identifier);
+			parentQuery: self currentEntity;
+			yourself.
+		(self commonTableColumnNamesFor: query) do: [ :name |
+			(self createEntity: FmxSQLColumn) name: name; columnsContainer: table ].
+		table ].
+	aNode isRecursive ifTrue: [ tables do: [ :table | scope at: table name put: table ] ].
+	aNode queries with: tables do: [ :query :table |
+		self useCurrentEntity: table during: [ self visit: query ].
+		scope at: table name put: table ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTAliasDeclaration: aPSQLPlpgSQLASTAliasDeclaration [
 	aPSQLPlpgSQLASTAliasDeclaration childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTArrayLoop: aPSQLPlpgSQLASTArrayLoop [
-	aPSQLPlpgSQLASTArrayLoop childrenDo: [:aChild | aChild acceptVisitor: self]
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTArrayLoop: aNode [
+	self visit: aNode arrayExpression.
+	self widenLiteralBindingsFor: aNode statements.
+	self visitLoopDuring: [
+		self invalidateLiteralTarget: aNode target.
+		self visitAll: aNode statements ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTAssignment: aPSQLPlpgSQLASTAssignment [
 	self visit: aPSQLPlpgSQLASTAssignment toAssign.
+ aPSQLPlpgSQLASTAssignment target isIdentifier ifTrue: [
+  self bindIdentifier: aPSQLPlpgSQLASTAssignment target toExpression: aPSQLPlpgSQLASTAssignment toAssign ].
 	self flag: #TODO.	"aPSQLPlpgSQLASTAssignment target can be an expression of any kind. The problem is when the expression is only an Identifier because it is not yet referenced."
 	self
 		visit: aPSQLPlpgSQLASTAssignment target
@@ -1006,24 +1318,29 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTAssignment: aPSQLPlpgSQLASTA
 				ifTrue: [ self resolveAndLinkSilently: (SRIdentifierWithNode identifier: res node: aPSQLPlpgSQLASTAssignment target) ] ]
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTBlock: aPSQLPlpgSQLASTBlock [
-	self visit: aPSQLPlpgSQLASTBlock label thenDo: [ :res | Halt now ].
-	self visitAll: aPSQLPlpgSQLASTBlock declarations.
-	self visitAll: aPSQLPlpgSQLASTBlock statements
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTBlock: aNode [
+	self withLiteralDeclarations: aNode declarations during: [ self visitAll: aNode statements ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTBlockLabel: aPSQLPlpgSQLASTBlockLabel [
 	aPSQLPlpgSQLASTBlockLabel childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTCall: aNode [
+ self visit: aNode functionCall.
+ aNode functionCall argumentsList do: [:argument | self invalidateLiteralTarget: argument].
+ aNode functionCall argumentsDictionary valuesDo: [:argument | self invalidateLiteralTarget: argument]
+]
+
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTCasesToStatements: aPSQLPlpgSQLASTCasesToStatements [
 	aPSQLPlpgSQLASTCasesToStatements childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTClassicDeclaration: aPSQLPlpgSQLASTClassicDeclaration [
 	| variableClass variable type |
 	type := self visit: aPSQLPlpgSQLASTClassicDeclaration type.
@@ -1037,20 +1354,20 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTClassicDeclaration: aPSQLPlp
 	self
 		visit: aPSQLPlpgSQLASTClassicDeclaration identifier
 		thenDo: [ :name | variable name: name ].
-	^ variable
+	self bindIdentifier: aPSQLPlpgSQLASTClassicDeclaration identifier toExpression: aPSQLPlpgSQLASTClassicDeclaration defaultExpression. ^ variable
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTConditionToStatements: aPSQLPlpgSQLASTConditionToStatements [
 	aPSQLPlpgSQLASTConditionToStatements childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTContinue: aPSQLPlpgSQLASTContinue [
 	aPSQLPlpgSQLASTContinue childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTCopyTypeDeclaration: aPSQLPlpgSQLASTCopyTypeDeclaration [
 	| variable |
 	variable := self createEntity: FmxSQLLocalVariable from: aPSQLPlpgSQLASTCopyTypeDeclaration identifier.
@@ -1060,12 +1377,12 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTCopyTypeDeclaration: aPSQLPl
 	^ variable
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTCursorClose: aPSQLPlpgSQLASTCursorClose [
 	aPSQLPlpgSQLASTCursorClose childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTCursorDeclaration: aPSQLPlpgSQLASTCursorDeclaration [
 	| localVariable cursor |
 	localVariable := self createEntity: FmxSQLLocalVariable from: aPSQLPlpgSQLASTCursorDeclaration identifier.
@@ -1084,39 +1401,40 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTCursorDeclaration: aPSQLPlpg
 			self visit: aPSQLPlpgSQLASTCursorDeclaration selectQuery ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTCursorDelete: aPSQLPlpgSQLASTCursorDelete [
 	aPSQLPlpgSQLASTCursorDelete childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTCursorFetch: aPSQLPlpgSQLASTCursorFetch [
-	self visit: aPSQLPlpgSQLASTCursorFetch cursorIdentifier.
-	self visitAll: aPSQLPlpgSQLASTCursorFetch targets
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTCursorFetch: aNode [
+	self visit: aNode cursorIdentifier.
+	self visitAll: aNode targets.
+	aNode targets do: [ :target | self invalidateLiteralTarget: target ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTCursorFetchDirection: aPSQLPlpgSQLASTCursorFetchDirection [
 	aPSQLPlpgSQLASTCursorFetchDirection childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTCursorMove: aPSQLPlpgSQLASTCursorMove [
 	aPSQLPlpgSQLASTCursorMove childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTCursorMoveDirection: aPSQLPlpgSQLASTCursorMoveDirection [
 	aPSQLPlpgSQLASTCursorMoveDirection childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTCursorOpen: aPSQLPlpgSQLASTCursorOpen [
 	self visit: aPSQLPlpgSQLASTCursorOpen cursorIdentifier.
 	self visitAll: aPSQLPlpgSQLASTCursorOpen arguments
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTCursorOpenForQuery: aPSQLPlpgSQLASTCursorOpenForQuery [
 	| cursor |
 	self
@@ -1134,67 +1452,82 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTCursorOpenForQuery: aPSQLPlp
 		during: [ self visit: aPSQLPlpgSQLASTCursorOpenForQuery selectQuery ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTCursorStatement: aPSQLPlpgSQLASTCursorStatement [
 	aPSQLPlpgSQLASTCursorStatement childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTForLoop: aPSQLPlpgSQLASTForLoop [
-	| counterIdentifier |
-	counterIdentifier := PSQLASTIgnoredLocalVariableNullObject new
-									name: (self visit: aPSQLPlpgSQLASTForLoop target);
-									yourself.
-	
-	self visit: aPSQLPlpgSQLASTForLoop fromExpression.
-	self visit: aPSQLPlpgSQLASTForLoop toExpression.
-	
-	self useCurrentEntity: counterIdentifier during: [ 
-		self visitAll: aPSQLPlpgSQLASTForLoop statements ]
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTForLoop: aNode [
+	| variable scope name previous |
+	name := self literalTargetName: aNode target.
+	previous := self literalBindings at: name ifAbsent: [ nil ].
+	self visit: aNode fromExpression.
+	self visit: aNode toExpression.
+	variable := PSQLASTIgnoredLocalVariableNullObject new name: name; yourself.
+	self solver pushEntityAsScope: variable.
+	scope := self solver topScope.
+	[
+		self invalidateLiteralTarget: aNode target.
+		self widenLiteralBindingsFor: aNode statements.
+		self visitLoopDuring: [
+			self invalidateLiteralTarget: aNode target.
+			self visitAll: aNode statements ]
+	] ensure: [
+		self solver removeScope: scope.
+		previous ifNil: [ literalBindings removeKey: name ifAbsent: [ ] ] ifNotNil: [ literalBindings at: name put: previous ] ]
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTIf: aPSQLPlpgSQLASTIf [
-	aPSQLPlpgSQLASTIf childrenDo: [:aChild | aChild acceptVisitor: self]
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTIf: aNode [
+ self visitConditional: aNode
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTLoop: aPSQLPlpgSQLASTLoop [
-	self visitAll: aPSQLPlpgSQLASTLoop statements
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTLoop: aNode [
+	self widenLiteralBindingsFor: aNode statements.
+	self visitLoopDuring: [ self visitAll: aNode statements ]
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTPerform: aPSQLPlpgSQLASTPerform [ 
-	self flag: #TODO.
-	"Ignored for now"
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTPerform: aNode [
+ self visit: aNode query
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTPositionalParameter: aPSQLPlpgSQLASTPositionalParameter [
 	aPSQLPlpgSQLASTPositionalParameter childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTQueryResultsLoop: aPSQLPlpgSQLASTQueryResultsLoop [
-	aPSQLPlpgSQLASTQueryResultsLoop childrenDo: [:aChild | aChild acceptVisitor: self]
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTQueryResultsLoop: aNode [
+	self visit: aNode query.
+	self widenLiteralBindingsFor: aNode statements.
+	self visitLoopDuring: [
+		self invalidateLiteralTarget: aNode target.
+		self visitAll: aNode statements ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTRaiseStatement: aPSQLPlpgSQLASTRaiseStatement [
 	aPSQLPlpgSQLASTRaiseStatement childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTRecordDeclaration: aPSQLPlpgSQLASTRecordDeclaration [
 	aPSQLPlpgSQLASTRecordDeclaration childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTReturnStatement: aPSQLPlpgSQLASTReturnStatement [
-	aPSQLPlpgSQLASTReturnStatement childrenDo: [:aChild | aChild acceptVisitor: self]
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTReturnStatement: aNode [
+ self visit: aNode expression.
+ self visit: aNode query.
+ self visit: aNode queryExecute.
+ self visitAll: aNode usingExpressions.
+ aNode queryExecute ifNotNil: [ :expression | self analyseDynamicExpression: expression ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTRowTypeDeclaration: aPSQLPlpgSQLASTRowTypeDeclaration [
 	^ FmxSQLLocalVariable new
 		name: (aPSQLPlpgSQLASTRowTypeDeclaration identifier acceptVisitor: self);
@@ -1204,47 +1537,105 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTRowTypeDeclaration: aPSQLPlp
 		yourself
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTSearchedCase: aPSQLPlpgSQLASTSearchedCase [
-	aPSQLPlpgSQLASTSearchedCase childrenDo: [:aChild | aChild acceptVisitor: self]
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTSearchedCase: aNode [
+ self visit: aNode searchedExpression.
+ self visitConditional: aNode
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTSimpleCase: aPSQLPlpgSQLASTSimpleCase [
-	aPSQLPlpgSQLASTSimpleCase childrenDo: [:aChild | aChild acceptVisitor: self]
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTSimpleCase: aNode [
+ self visitConditional: aNode
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTType: aPSQLPlpgSQLASTType [
 	self flag: #TODO.	"consider size and dimensions"
 	^ self visit: aPSQLPlpgSQLASTType identifier thenDo: [ :typeName | self findTypeNamed: typeName ]
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTWhileLoop: aPSQLPlpgSQLASTWhileLoop [
-	aPSQLPlpgSQLASTWhileLoop childrenDo: [:aChild | aChild acceptVisitor: self]
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTWhileLoop: aNode [
+	self widenLiteralBindingsFor: aNode statements.
+	self visitLoopDuring: [
+		self visit: aNode condition.
+		self visitAll: aNode statements ]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLCursorUpdate: aPSQLPlpgSQLCursorUpdate [
 	aPSQLPlpgSQLCursorUpdate childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQPlpgSQLASTExit: aPSQLPlpgSQLASTExit [
 	^ self visit: aPSQLPlpgSQLASTExit booleanExpression thenDo: [ :res |  ]
 ]
 
-{ #category : #visiting }
-FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTCursorOpenForExecute: aNode [
-	self errorReport addWarning: (Warning new messageText: 'Dynamic cursor SQL requires runtime values; query text was not analysed').
-	self visit: aNode cursorIdentifier.
-	self visit: aNode executeStatement.
-	self visitAll: aNode usingExpressions
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> warnAmbiguousRelation: identifier candidates: candidates [
+	self errorReport addWarning: (Warning new messageText:
+		'Ambiguous relation without a known search_path: ' , identifier , ' (' , candidates size asString , ' candidates)')
 ]
 
-{ #category : #visiting }
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> widenLiteralBindingsFor: statements [
+	"Retain entry and literal write alternatives; nil accounts for later iterations and unsupported values."
+	statements do: [ :statement |
+		self literalWritesIn: statement excluding: Set new do: [ :name :expression |
+			| values |
+			values := (self literalBindings at: name ifAbsent: [ Set with: nil ]) copy.
+			expression ifNotNil: [ values addAll: (self templatesFor: expression) ].
+			values add: nil.
+			literalBindings at: name put: values ] ]
+]
+
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> withCommonTableScopeDuring: aBlock [
+ commonTableScopes ifNil: [ commonTableScopes := OrderedCollection new ].
+ commonTableScopes addLast: Dictionary new.
+ ^ aBlock ensure: [ commonTableScopes removeLast ]
+]
+
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> withLiteralDeclarations: declarations during: aBlock [
+ | previous |
+ ((declarations ifNil: [#()]) anySatisfy: #isAliasDeclaration) ifFalse: [ ^ self withTrackedLiteralDeclarations: declarations during: aBlock ].
+ previous := hasUntrackedAliases.
+ hasUntrackedAliases := true.
+ self errorReport addWarning: (Warning new messageText: 'Variable aliases prevent reliable literal propagation in this block; fixed SQL fragments are still analysed').
+ [ self withTrackedLiteralDeclarations: declarations during: aBlock ] ensure: [
+ hasUntrackedAliases := previous.
+ literalBindings keysDo: [:key | literalBindings at:key put:(Set with:nil)] ]
+]
+
+{ #category : 'visiting-private' }
+FmxSQLSymbolResolutionVisitor >> withTrackedLiteralDeclarations: declarations during: aBlock [
+	| before names |
+	before := self literalBindings copy.
+	names := (declarations ifNil: [ #() ]) collect: [ :declaration | self literalTargetName: declaration identifier ].
+	[
+		declarations ifNotNil: [ declarations do: [ :declaration |
+			self invalidateLiteralTarget: declaration identifier.
+			self visit: declaration ] ].
+		aBlock value
+	] ensure: [
+		names do: [ :name |
+			before at: name
+				ifPresent: [ :values | literalBindings at: name put: values ]
+				ifAbsent: [ literalBindings removeKey: name ifAbsent: [ ] ] ] ]
+]
+
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTCursorOpenForExecute: aNode [
+ self visit: aNode executeStatement.
+ self visitAll: aNode usingExpressions.
+ self analyseDynamicExpression: aNode executeStatement
+]
+
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTExecuteStatement: aNode [
-	self errorReport addWarning: (Warning new messageText: 'Dynamic SQL requires runtime values; query text was not analysed').
-	aNode childrenDo: [ :child | child acceptVisitor: self ]
+	self visit: aNode commandExpression.
+	self visitAll: aNode usingExpressions.
+	[ self analyseDynamicExpression: aNode commandExpression ] ensure: [ self invalidateLiteralTarget: aNode intoVariable ]
 ]

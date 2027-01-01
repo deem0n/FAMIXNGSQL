@@ -85,7 +85,6 @@ FmxSQLDerivedTable >> sqlQuery [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ sqlQuery
 ]
 
@@ -103,7 +102,6 @@ FmxSQLDerivedTable >> references [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ references
 ]
 
