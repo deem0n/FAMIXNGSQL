@@ -207,6 +207,9 @@ names, unsupported syntax, overload resolution and unknown search paths can
 still leave partial results. Check `model analysisReport` before treating absent
 links as evidence that a dependency does not exist.
 
+See the [qualification report](docs/routine-analysis-qualification.md) for tested
+versions, measured coverage and remaining analysis gaps.
+
 ## Explore an imported model
 
 In the same Playground used in [Connect and build a model](#connect-and-build-a-model),
