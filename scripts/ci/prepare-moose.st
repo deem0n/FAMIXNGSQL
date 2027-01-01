@@ -14,6 +14,20 @@ Iceberg enableMetacelloIntegration: false.
 IceRepository registry copy do: [ :repository |
     IceRepository unregisterRepository: repository ifAbsent: [ ] ].
 
+"The prebuilt image retains old Metacello recipes even after Iceberg unregisters
+ its checkouts. Refresh both pinned baseline definitions before resolving the
+ project, so Fame loads ContainersHashTable rather than the obsolete Hashtable."
+#('Famix' 'Fame') do: [ :name |
+    Metacello new baseline: name; unregister ].
+{
+    { 'BaselineOfFamix'. 'github://deem0n/Famix:d9a93c6b5caf47e893ab192c857ee9be01f66201/src' }.
+    { 'BaselineOfFame'. 'github://moosetechnology/Fame:c5aae4e879f61f178ac0aaf53d003daee856b11c/src' }
+} do: [ :baseline |
+    | repository |
+    repository := MCGitHubRepository location: baseline second.
+    [ (repository packageNamed: baseline first) load ]
+        on: MCMergeOrLoadWarning do: [ :warning | warning load ] ].
+
 "Moose 13 already supplies these tools and their dependencies. Load complete
  packages from the pinned fork, avoiding unrelated moving baseline dependencies.
  The MooseIDE fork itself is separately tested from clean Pharo by its full CI."
