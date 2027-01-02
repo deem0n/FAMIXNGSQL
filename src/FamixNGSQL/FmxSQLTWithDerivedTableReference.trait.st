@@ -43,7 +43,6 @@ FmxSQLTWithDerivedTableReference >> outgoingDerivedTableReferences [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ outgoingDerivedTableReferences
 ]
 

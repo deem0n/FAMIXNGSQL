@@ -2,16 +2,18 @@
 I model an alias to an entity to be created in a SELECT clause.
 "
 Class {
-	#name : #PSQLEntityToBeAliased,
-	#superclass : #PSQLAliasToBeCreated,
+	#name : 'PSQLEntityToBeAliased',
+	#superclass : 'PSQLAliasToBeCreated',
 	#instVars : [
 		'entity',
 		'astNode'
 	],
-	#category : 'FamixNGSQL-Importer-Utilities'
+	#category : 'FamixNGSQL-Importer-Utilities',
+	#package : 'FamixNGSQL-Importer',
+	#tag : 'Utilities'
 }
 
-{ #category : #'instance creation' }
+{ #category : 'instance creation' }
 PSQLEntityToBeAliased class >> alias: alias entity: anEntity [
 	self deprecated: 'Should not be used without #astNode set. Please use #alias:entity:astNode: instead.'.
 	^ self new
@@ -20,7 +22,7 @@ PSQLEntityToBeAliased class >> alias: alias entity: anEntity [
 		yourself
 ]
 
-{ #category : #'instance creation' }
+{ #category : 'instance creation' }
 PSQLEntityToBeAliased class >> alias: alias entity: anEntity astNode: aPSQLASTNode [
 	^ self new
 		alias: alias;
@@ -29,34 +31,29 @@ PSQLEntityToBeAliased class >> alias: alias entity: anEntity astNode: aPSQLASTNo
 		yourself
 ]
 
-{ #category : #accessing }
+{ #category : 'accessing' }
 PSQLEntityToBeAliased >> astNode [
 	^ astNode
 ]
 
-{ #category : #accessing }
+{ #category : 'accessing' }
 PSQLEntityToBeAliased >> astNode: anObject [
 	astNode := anObject
 ]
 
-{ #category : #defining }
-PSQLEntityToBeAliased >> beDefinedUsing: aPSQLASTReflectiveVisitor [
-	|fromClause|
-	fromClause := (aPSQLASTReflectiveVisitor solver peekScopeAtIndex: 2) entity.
-	self assert: fromClause isFromClause.
-	aPSQLASTReflectiveVisitor createFmxSQLAliasNamed: self alias forCurrentEntity: self entity nodeForReference: self astNode.
-	(self aliasHasTheSameNameAsOneOfTheColumnsContainerIn: fromClause)
-			ifTrue: [ ^ self ].
-	
-	aPSQLASTReflectiveVisitor defineAliasInCurrentScope: self alias for: self entity
+{ #category : 'aliasing' }
+PSQLEntityToBeAliased >> beDefinedUsing: aVisitor [
+	aVisitor createFmxSQLAliasNamed: self alias forCurrentEntity: self entity nodeForReference: self astNode.
+	(self aliasShadowsRelationIn: aVisitor) ifTrue: [ ^ self ].
+	aVisitor defineAliasInCurrentScope: self alias for: self entity
 ]
 
-{ #category : #accessing }
+{ #category : 'accessing' }
 PSQLEntityToBeAliased >> entity [
 	^ entity
 ]
 
-{ #category : #accessing }
+{ #category : 'accessing' }
 PSQLEntityToBeAliased >> entity: anObject [
 	self assert: anObject isNotNil.
 	self assert: anObject class ~= FmxSQLSymbolResolutionVisitor.

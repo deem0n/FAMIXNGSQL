@@ -1,10 +1,11 @@
 Class {
-	#name : #BaselineOfFAMIXNGSQL,
-	#superclass : #BaselineOf,
-	#category : #BaselineOfFAMIXNGSQL
+	#name : 'BaselineOfFAMIXNGSQL',
+	#superclass : 'BaselineOf',
+	#category : 'BaselineOfFAMIXNGSQL',
+	#package : 'BaselineOfFAMIXNGSQL'
 }
 
-{ #category : #baselines }
+{ #category : 'baselines' }
 BaselineOfFAMIXNGSQL >> baseline: spec [
 	<baseline>
 	spec
@@ -33,7 +34,7 @@ BaselineOfFAMIXNGSQL >> baseline: spec [
 			spec
 				baseline: 'Famix'
 				with: [ spec
-						repository: 'github://deem0n/Famix:a4c7ab04868fc924bb0ca470142c60d8576f6a17/src';
+						repository: 'github://deem0n/Famix:d9a93c6b5caf47e893ab192c857ee9be01f66201/src';
 						loads: #('Core' 'Basic') ].
 			spec
 				baseline: 'SymbolResolver'
@@ -41,7 +42,7 @@ BaselineOfFAMIXNGSQL >> baseline: spec [
 			spec
 				baseline: 'PostgreSQLParser'
 				with: [ spec
-						repository: 'github://deem0n/PostgreSQLParser:f9d1b0850cb7cde2839760d87f54f04ba9de315e/src';
+						repository: 'github://deem0n/PostgreSQLParser:b3f3fb291b1d06b60049fb8330086c6cb43c4900/src';
 						loads: #('core-no-gui') ].
 			spec
 				baseline: 'PetitParser'
@@ -51,7 +52,7 @@ BaselineOfFAMIXNGSQL >> baseline: spec [
 			spec
 				baseline: 'PgMetadata'
 				with: [ spec
-					repository: 'github://deem0n/PgMetadata:5abe3134238b4f84f7d1e02e28d9aee45aee5c61';
+					repository: 'github://deem0n/PgMetadata:eac90f222315317ffb12ab6173c91c27a7b123ce';
 					loads: #('Core') ].
 			spec project: 'PgMetadata-Tests' copyFrom: 'PgMetadata'
 				with: [ spec loads: #('Tests') ].

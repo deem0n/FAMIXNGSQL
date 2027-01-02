@@ -43,7 +43,6 @@ FmxSQLTWithViewReference >> outgoingViewReferences [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ outgoingViewReferences
 ]
 

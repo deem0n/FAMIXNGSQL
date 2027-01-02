@@ -91,7 +91,6 @@ FmxSQLCursor >> references [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ references
 ]
 

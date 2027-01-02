@@ -50,7 +50,6 @@ FmxSQLQualifiedReference >> references [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ references
 ]
 

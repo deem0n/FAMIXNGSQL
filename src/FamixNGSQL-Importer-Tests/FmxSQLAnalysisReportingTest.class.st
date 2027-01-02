@@ -1,10 +1,11 @@
 Class {
-	#name : #FmxSQLAnalysisReportingTest,
-	#superclass : #TestCase,
-	#category : #'FamixNGSQL-Importer-Tests'
+	#name : 'FmxSQLAnalysisReportingTest',
+	#superclass : 'TestCase',
+	#category : 'FamixNGSQL-Importer-Tests',
+	#package : 'FamixNGSQL-Importer-Tests'
 }
 
-{ #category : #tests }
+{ #category : 'tests' }
 FmxSQLAnalysisReportingTest >> testSourceAnchorCanBeExported [
 	| model routine anchor serialized |
 	model := FmxSQLModel new.
@@ -17,7 +18,7 @@ FmxSQLAnalysisReportingTest >> testSourceAnchorCanBeExported [
 	self assert: (serialized includesSubstring: 'EntitySourceAnchor')
 ]
 
-{ #category : #tests }
+{ #category : 'tests' }
 FmxSQLAnalysisReportingTest >> testDetachedAnchorIsIncludedInMSERoundTrip [
 	| model routine query anchor restored |
 	model := FmxSQLModel new.
@@ -33,7 +34,7 @@ FmxSQLAnalysisReportingTest >> testDetachedAnchorIsIncludedInMSERoundTrip [
 	self assert: (restored allWithType: FmxSQLSelectQuery) anyOne sourceAnchor sourceText equals: 'SELECT 1'
 ]
 
-{ #category : #tests }
+{ #category : 'tests' }
 FmxSQLAnalysisReportingTest >> testTimeoutPreservesSourceAndAllowsNextEntity [
 	| builder slow next |
 	builder := FmxSQLModelBuilder new analysisTimeout: 10 milliSeconds.
@@ -46,7 +47,7 @@ FmxSQLAnalysisReportingTest >> testTimeoutPreservesSourceAndAllowsNextEntity [
 	self assert: (next cacheAt: #analysisDiagnostics) isEmpty
 ]
 
-{ #category : #tests }
+{ #category : 'tests' }
 FmxSQLAnalysisReportingTest >> testWarningsMarkPartialAnalysisAndResume [
 	| builder entity resumed |
 	builder := FmxSQLModelBuilder new.
@@ -58,7 +59,7 @@ FmxSQLAnalysisReportingTest >> testWarningsMarkPartialAnalysisAndResume [
 	self assert: (entity cacheAt: #analysisDiagnostics) first second equals: 'unresolved'
 ]
 
-{ #category : #tests }
+{ #category : 'tests' }
 FmxSQLAnalysisReportingTest >> testFailureIsAttributedToItsEntity [
 	| builder entity |
 	builder := FmxSQLModelBuilder new.
@@ -68,7 +69,7 @@ FmxSQLAnalysisReportingTest >> testFailureIsAttributedToItsEntity [
 	self assert: (entity cacheAt: #analysisDiagnostics) first second equals: 'analysis failed'
 ]
 
-{ #category : #tests }
+{ #category : 'tests' }
 FmxSQLAnalysisReportingTest >> testQueryRelationsSurviveMSERoundTripWithoutDuplicateEntities [
 	| model view derived viewQuery derivedQuery serialized restored |
 	model := FmxSQLModel new.
@@ -86,4 +87,17 @@ FmxSQLAnalysisReportingTest >> testQueryRelationsSurviveMSERoundTripWithoutDupli
 	self assert: (restored allWithType: FmxSQLSelectQuery) size equals: 2.
 	self assert: (restored allWithType: FmxSQLView) anyOne sqlQuery viewDefining identicalTo: (restored allWithType: FmxSQLView) anyOne.
 	self assert: (restored allWithType: FmxSQLDerivedTable) anyOne sqlQuery derivedTableDefining identicalTo: (restored allWithType: FmxSQLDerivedTable) anyOne
+]
+
+{ #category : 'tests' }
+FmxSQLAnalysisReportingTest >> testReportSurvivesModelCacheFlush [
+
+	| model report |
+	model := FmxSQLModel new.
+	report := SRParsingReport new.
+	report addWarning: (Warning new messageText: 'unresolved synthetic dependency').
+	model errorReport: report.
+	model flush.
+	self assert: model errorReport identicalTo: report.
+	self assert: (model analysisReport at: 'warningCount') equals: 1
 ]

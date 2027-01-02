@@ -45,7 +45,6 @@ FmxSQLColumnsContainer >> columns [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ columns
 ]
 

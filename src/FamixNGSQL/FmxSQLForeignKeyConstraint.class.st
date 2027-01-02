@@ -54,7 +54,6 @@ FmxSQLForeignKeyConstraint >> outgoingForeignKeyColumnReferences [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ outgoingForeignKeyColumnReferences
 ]
 

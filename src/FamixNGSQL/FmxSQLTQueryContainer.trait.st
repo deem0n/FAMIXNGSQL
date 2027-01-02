@@ -53,7 +53,6 @@ FmxSQLTQueryContainer >> queries [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ queries
 ]
 

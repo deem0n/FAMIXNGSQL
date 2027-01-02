@@ -94,7 +94,6 @@ FmxSQLTable >> constraints [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ constraints
 ]
 
@@ -112,7 +111,6 @@ FmxSQLTable >> references [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ references
 ]
 
@@ -130,7 +128,6 @@ FmxSQLTable >> subTables [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ subTables
 ]
 
@@ -165,7 +162,6 @@ FmxSQLTable >> updateQueries [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ updateQueries
 ]
 

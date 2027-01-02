@@ -73,7 +73,6 @@ FmxSQLAbstractType >> cursorParameters [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ cursorParameters
 ]
 
@@ -91,7 +90,6 @@ FmxSQLAbstractType >> localVariables [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ localVariables
 ]
 
@@ -109,7 +107,6 @@ FmxSQLAbstractType >> parameters [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ parameters
 ]
 
@@ -127,7 +124,6 @@ FmxSQLAbstractType >> storedProceduresReturning [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ storedProceduresReturning
 ]
 

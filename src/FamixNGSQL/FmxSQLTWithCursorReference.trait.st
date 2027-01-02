@@ -43,7 +43,6 @@ FmxSQLTWithCursorReference >> outgoingCursorReferences [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ outgoingCursorReferences
 ]
 

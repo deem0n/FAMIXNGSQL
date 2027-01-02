@@ -48,7 +48,6 @@ FmxSQLTWithReferencesGroupReference >> outgoingReferencesGroupReferences [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ outgoingReferencesGroupReferences
 ]
 

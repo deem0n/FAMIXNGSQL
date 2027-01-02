@@ -43,7 +43,6 @@ FmxSQLTWithNamespaceReference >> outgoingNamespaceReference [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ outgoingNamespaceReference
 ]
 
