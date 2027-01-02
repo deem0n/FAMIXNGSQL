@@ -12,7 +12,7 @@ SmalltalkCISpec {
     ],
     #preTesting : 'scripts/ci/configure-database.st',
     #testing : {
-        #packages : [ 'FamixNGSQL-Importer-Tests', 'FAMIXNGSQLMetamodelGenerator-Tests', 'PgMetadata-tests' ],
+        #packages : [ 'FamixNGSQL-Importer-Tests', 'FAMIXNGSQLMetamodelGenerator-Tests', 'PgMetadata-tests', 'PostgreSQL-Facade-Tests' ],
         #defaultTimeout : 120,
         #failOnZeroTests : true
     }

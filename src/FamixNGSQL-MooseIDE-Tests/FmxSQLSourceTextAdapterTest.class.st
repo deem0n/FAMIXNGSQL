@@ -13,6 +13,7 @@ FmxSQLSourceTextAdapterTest >> testAdapterSelectionAndPlainSourceFallback [
 	self assert: (adapter intervalForEntity: routine) isNil.
 	self assert: routine sourceText equals: 'SELECT 1'
 ]
+
 { #category : #tests }
 FmxSQLSourceTextAdapterTest >> testFragmentOffsetsAndForeignOwner [
 	| owner query reference adapter |
@@ -28,6 +29,7 @@ FmxSQLSourceTextAdapterTest >> testFragmentOffsetsAndForeignOwner [
 	reference sourceAnchor entity: (FmxSQLStoredProcedure new source: owner source; yourself); start: 15; end: 15.
 	self assert: (adapter intervalForEntity: reference) isNil
 ]
+
 { #category : #tests }
 FmxSQLSourceTextAdapterTest >> testInvalidAnchorHasNoHighlight [
 	| routine reference adapter |
@@ -37,6 +39,7 @@ FmxSQLSourceTextAdapterTest >> testInvalidAnchorHasNoHighlight [
 	adapter := FmxSQLSourceTextAdapter new initializeDisplayedText: routine sourceText andEntity: routine; yourself.
 	self assert: (adapter intervalForEntity: reference) isNil
 ]
+
 { #category : #tests }
 FmxSQLSourceTextAdapterTest >> testStandardBrowserOnRoutineAndView [
 	| model view routine browser |
@@ -51,4 +54,42 @@ FmxSQLSourceTextAdapterTest >> testStandardBrowserOnRoutineAndView [
 			self assert: browser specModel selectedEntity identicalTo: entity.
 			self assert: browser specModel rendererModel displayedText asString equals: entity sourceText ] ]
 		ensure: [ browser window ifNotNil: #close ]
+]
+
+{ #category : #tests }
+FmxSQLSourceTextAdapterTest >> testWindowDependencyHighlightsOriginalRoutineBody [
+
+	| model namespace routine helper visitor call adapter interval source |
+	model := FmxSQLModel new.
+	namespace := FmxSQLNamespace new
+		             name: 'app';
+		             mooseModel: model;
+		             yourself.
+	helper := FmxSQLStoredProcedure new
+		          name: 'helper';
+		          parentNamespace: namespace;
+		          source: '';
+		          mooseModel: model;
+		          yourself.
+	source := String streamContents: [ :stream |
+			          stream
+				          nextPutAll: '-- Unicode: ';
+				          nextPut: (Character value: 16r1F600);
+				          lf;
+				          nextPutAll: 'BEGIN PERFORM sum(1) FILTER (WHERE app.helper()) OVER (); END;' ].
+	routine := FmxSQLStoredProcedure new
+		           name: 'caller';
+		           parentNamespace: namespace;
+		           source: source;
+		           mooseModel: model;
+		           yourself.
+	visitor := FmxSQLSymbolResolutionVisitor model: model function: routine.
+	visitor errorReport catchWarningsDuring: [ (PostgreSQLParser parseStoredProcedureBody: source) acceptVisitor: visitor ].
+	call := (model allWithType: FmxSQLStoredProcedureCall) detect: [ :each | each candidates includes: helper ].
+	adapter := MiAbstractSourceTextAnchorAdapter adapterFor: routine.
+	adapter initializeDisplayedText: source andEntity: routine.
+	interval := adapter intervalForEntity: call.
+	self assert: (source copyFrom: interval first to: interval last) equals: call sourceAnchor sourceText.
+	self assert: (call sourceAnchor sourceText includesSubstring: 'helper').
+	self assert: (routine queryOutgoing: FmxSQLStoredProcedureCall) opposites size equals: 1
 ]

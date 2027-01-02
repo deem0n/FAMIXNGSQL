@@ -137,7 +137,7 @@ FmxSQLSymbolResolutionVisitor >> analysePSQLASTSelectQuery: aPSQLASTSelectQuery 
 						(toBeAliasedOrOtherObject isKindOf: PSQLAliasToBeCreated)
 							ifTrue: [ aliasesToBeDefined add: toBeAliasedOrOtherObject ]
 							ifFalse: [
-								(toBeAliasedOrOtherObject = self or: [ toBeAliasedOrOtherObject isKindOf: FmxSQLEntity ]) "If this is true, it just mean the visit needed to return nothing."
+								(self isProjectionVisitResult: toBeAliasedOrOtherObject) "If this is true, it just mean the visit needed to return nothing."
 									ifFalse: [ Warning signal: ('{1} was encountered in #visitPSQLASTSelectQuery:, in the SELECT treatment' format: { toBeAliasedOrOtherObject className } ) ] ] ].
 					aliasesToBeDefined do: [ :toBeAliasedOrOtherObject | toBeAliasedOrOtherObject beDefinedUsing: self ].
 					scopeManager pushScope: selectClauseScope ].
@@ -438,7 +438,10 @@ FmxSQLSymbolResolutionVisitor >> initialize [
 
 { #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> invalidateLiteralTarget: aNode [
-	(self literalTargetName: aNode) ifNotNil: [ :name | self literalBindings at: name put: (Set with: nil) ]
+
+	aNode ifNil: [ ^ self ].
+	aNode writeTargets do: [ :target |
+		(self literalTargetName: target) ifNotNil: [ :name | self literalBindings at: name put: (Set with: nil) ] ]
 ]
 
 { #category : 'visiting' }
@@ -460,6 +463,16 @@ FmxSQLSymbolResolutionVisitor >> isImplicitVariable: anIdentifier [
 { #category : 'testing' }
 FmxSQLSymbolResolutionVisitor >> isNewOrOldIdentifier: aPSQIdentifierWithNode [
 	^ #('new' 'old') includes: aPSQIdentifierWithNode identifier
+]
+
+{ #category : 'visiting-private' }
+FmxSQLSymbolResolutionVisitor >> isProjectionVisitResult: anObject [
+	"A projection visitor can return a literal, a scope, or no value after recording its dependencies."
+
+	^ anObject isNil or: [
+			  anObject == self or: [
+					  (anObject isKindOf: FmxSQLEntity) or: [
+						  (anObject isKindOf: PSQLASTConstant) or: [ (anObject isKindOf: PSQLASTNull) or: [ anObject isKindOf: SREntityScope ] ] ] ] ]
 ]
 
 { #category : 'convenient linking' }
@@ -528,19 +541,8 @@ FmxSQLSymbolResolutionVisitor >> literalWritesIn: aNode excluding: excludedNames
 		nestedExclusions := excludedNames copy add: (self literalTargetName: aNode target); yourself.
 		aNode statements do: [ :statement | self literalWritesIn: statement excluding: nestedExclusions do: aBlock ].
 		^ self ].
-	(aNode isArrayLoop or: [ aNode isQueryResultsLoop ]) ifTrue: [
-		(self literalTargetName: aNode target) ifNotNil: [ :name |
-			(excludedNames includes: name) ifFalse: [ aBlock value: name value: nil ] ] ].
-	(aNode isKindOf: PSQLPlpgSQLASTExecuteStatement) ifTrue: [
-		(self literalTargetName: aNode intoVariable) ifNotNil: [ :name |
-			(excludedNames includes: name) ifFalse: [ aBlock value: name value: nil ] ] ].
-	aNode isIntoClause ifTrue: [
-		(self literalTargetName: aNode newTable) ifNotNil: [ :name |
-			(excludedNames includes: name) ifFalse: [ aBlock value: name value: nil ] ] ].
-	aNode isCursorFetch ifTrue: [ aNode targets do: [ :target |
-		(self literalTargetName: target) ifNotNil: [ :name |
-			(excludedNames includes: name) ifFalse: [ aBlock value: name value: nil ] ] ] ].
-	aNode childrenDo: [ :child | self literalWritesIn: child excluding: excludedNames do: aBlock ]
+	(self runtimeWriteTargetsOf: aNode) do: [:target | (self literalTargetName: target) ifNotNil: [:name | (excludedNames includes: name) ifFalse: [aBlock value: name value: nil]]].
+aNode childrenDo: [ :child | self literalWritesIn: child excluding: excludedNames do: aBlock ]
 ]
 
 { #category : 'visiting' }
@@ -632,6 +634,20 @@ FmxSQLSymbolResolutionVisitor >> resolveSilently: identifiers [
 	self errorReport
 		catch: SRReferencesInconsistencies , SRReferencesNotFound
 		during: [ self resolve: identifiers ]
+]
+
+{ #category : 'visiting-private' }
+FmxSQLSymbolResolutionVisitor >> runtimeWriteTargetsOf: aNode [
+	"Targets written by SQL execution rather than a statically known expression."
+
+	aNode isIntoClause ifTrue: [ ^ aNode newTable writeTargets ].
+	(aNode isArrayLoop or: [ aNode isQueryResultsLoop ]) ifTrue: [ ^ aNode target writeTargets ].
+	aNode isCursorFetch ifTrue: [ ^ aNode targets ].
+	(aNode isKindOf: PSQLPlpgSQLASTExecuteStatement) ifTrue: [
+		^ aNode intoVariable ifNil: [ #(  ) ] ifNotNil: [ :target | target writeTargets ] ].
+	(aNode isKindOf: PSQLPlpgSQLASTDiagnostics) ifTrue: [ ^ aNode assignments collect: #key ].
+	(aNode isKindOf: PSQLPlpgSQLASTResultInto) ifTrue: [ ^ aNode targets ].
+	^ #(  )
 ]
 
 { #category : 'testing' }
@@ -876,6 +892,16 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLASTConditionalExpression: aPSQLASTCond
 ]
 
 { #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLASTConfigurationStatement: aNode [
+	"Configuration values are not SQL expressions. Session context is not inferred."
+
+	| name |
+	name := aNode sourceCode copyFrom: aNode setting startPosition to: aNode setting endPosition.
+	name asLowercase = 'search_path' ifTrue: [
+		Warning signal: 'SET search_path is recorded but its session-dependent resolution context is not inferred' ]
+]
+
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTConflictAction: aPSQLASTConflictAction [
 	aPSQLASTConflictAction childrenDo: [:aChild | aChild acceptVisitor: self]
 ]
@@ -946,6 +972,12 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLASTExceptionHandler: aNode [
 				outcomes add: self literalBindings copy ].
 			self mergeLiteralBindings: outcomes ]
 	] ensure: [ potentialContext := previousPotential ]
+]
+
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLASTExpressionDecoration: aNode [
+
+	aNode childrenDo: [ :child | self visit: child ]
 ]
 
 { #category : 'visiting' }
@@ -1080,7 +1112,8 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLASTIntersectClause: aNode [
 
 { #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTIntoClause: aNode [
-	self invalidateLiteralTarget: aNode newTable.
+
+	aNode newTable writeTargets do: [ :target | self invalidateLiteralTarget: target ].
 	^ self visit: aNode newTable
 ]
 
@@ -1210,6 +1243,12 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLASTSubscript: aPSQLASTSubscript [
 { #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLASTTableAlias: aPSQLASTTableAlias [
 	aPSQLASTTableAlias childrenDo: [:aChild | aChild acceptVisitor: self]
+]
+
+{ #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLASTTargetList: aNode [
+
+	self visitAll: aNode targets
 ]
 
 { #category : 'visiting' }
@@ -1457,6 +1496,14 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTCursorStatement: aPSQLPlpgSQ
 ]
 
 { #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTDiagnostics: aNode [
+
+	aNode assignments do: [ :assignment |
+			self invalidateLiteralTarget: assignment key.
+			self visit: assignment key ]
+]
+
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTForLoop: aNode [
 	| variable scope name previous |
 	name := self literalTargetName: aNode target.
@@ -1518,6 +1565,15 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTRecordDeclaration: aPSQLPlpg
 ]
 
 { #category : 'visiting' }
+FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTResultInto: aNode [
+
+	self visit: aNode query.
+	aNode targets do: [ :target |
+			self invalidateLiteralTarget: target.
+			self visit: target ]
+]
+
+{ #category : 'visiting' }
 FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTReturnStatement: aNode [
  self visit: aNode expression.
  self visit: aNode query.
@@ -1527,13 +1583,15 @@ FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTReturnStatement: aNode [
 ]
 
 { #category : 'visiting' }
-FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTRowTypeDeclaration: aPSQLPlpgSQLASTRowTypeDeclaration [
-	^ FmxSQLLocalVariable new
-		name: (aPSQLPlpgSQLASTRowTypeDeclaration identifier acceptVisitor: self);
-		type: (self findTableOrViewNamed: (aPSQLPlpgSQLASTRowTypeDeclaration tableIdentifier acceptVisitor: self));
-		parentBehaviouralEntity: function;
-		mooseModel: model;
-		yourself
+FmxSQLSymbolResolutionVisitor >> visitPSQLPlpgSQLASTRowTypeDeclaration: aNode [
+
+	| variable |
+	variable := self createEntity: FmxSQLLocalVariable from: aNode identifier.
+	variable
+		name: (self visit: aNode identifier);
+		parentBehaviouralEntity: self function;
+		type: (self referenceRelationFrom: aNode tableIdentifier).
+	^ variable
 ]
 
 { #category : 'visiting' }
