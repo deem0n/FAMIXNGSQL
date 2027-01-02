@@ -49,7 +49,9 @@ Parsing and resolution remain incomplete: the recorded application corpus has
 349 failed routines, one timeout, four failed views and many partial results.
 A missing link does not prove the absence of a dependency. Other PostgreSQL
 versions, universal Moose plugin compatibility and full HTML report export are
-not certified. Regeneration extension ownership remains open in issue #8.
+not certified. The strengthened regeneration regression verifies complete importer-package
+ownership, resolving the historical behavior reported in issue #8 for the
+supported generation path.
 
 See the [release qualification](docs/release-2.1.0.md) and
 [routine-analysis report](docs/routine-analysis-qualification.md).

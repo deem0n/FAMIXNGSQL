@@ -558,8 +558,9 @@ FmxSQLMetamodelGeneratorTest suite run inspect.
 Perform actual regeneration in a disposable development image after releasing
 model instances. `FmxSQLMetamodelGenerator new generateWithCleaning` removes and
 recreates the generated package; reload the handwritten extensions afterwards.
-Live migration of a large model can take minutes. Extension-package ownership
-across regeneration still needs a regression check; it is tracked in
+Live migration of a large model can take minutes. The regeneration regression now compares the entire importer package before
+and after `FmxSQLMetamodelGenerator generate`, in addition to the generated
+package, covering the ownership problem reported in
 [issue #8](https://github.com/deem0n/FAMIXNGSQL/issues/8).
 
 Export generated source to an empty directory and review replacement of the
@@ -596,5 +597,6 @@ changes; it is not a drop-in replacement for every 2.0.0 client.
 
 The [2.1.0 release plan](docs/release-2.1.0.md) maps the merged PRs and qualification.
 The [original v3 plan](docs/v3-release-plan.md) remains as historical context;
-its broader goals, including regeneration ownership issue #8, are not silently
-claimed complete by this release.
+its broader research goals are not silently claimed complete by this release.
+The [issue audit](docs/issues-2.1.0.md) records the resolved defects and remaining
+source-analysis work.
