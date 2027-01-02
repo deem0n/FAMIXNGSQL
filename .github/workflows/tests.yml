@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   test:
-    name: ${{ matrix.image }} / PostgreSQL 15
+    name: ${{ matrix.label || matrix.image }} / PostgreSQL 15
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     strategy:
@@ -23,6 +23,10 @@ jobs:
             config: .smalltalk.ston
           - image: Moose64-13
             config: .smalltalk.moose.ston
+          - image: Pharo64-14
+            label: Moose13-stable-Pharo64-14
+            config: .smalltalk.moose.ston
+            stableMoose14: true
     services:
       postgres:
         image: postgres:15
@@ -48,13 +52,31 @@ jobs:
       - uses: hpi-swa/setup-smalltalkCI@c0a3a3b942ac515b6c3846ca2f65802d353757ef # v1
         with:
           smalltalk-image: ${{ matrix.image }}
+      - name: Download Moose 13 stable on Pharo 14
+        if: matrix.stableMoose14
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/moosetechnology/Moose/releases/download/v13.x.x/Moose13-stable-Pharo64-14.zip \
+            --output "$RUNNER_TEMP/moose13-pharo14.zip"
+          echo "ee7724c4a37c5828a1561177e63593ee9ea1410eaba4bc89322c7010eb4f68ad  $RUNNER_TEMP/moose13-pharo14.zip" | sha256sum --check
+          mkdir "$RUNNER_TEMP/moose13-pharo14"
+          unzip -j -q "$RUNNER_TEMP/moose13-pharo14.zip" -d "$RUNNER_TEMP/moose13-pharo14"
+          images=("$RUNNER_TEMP/moose13-pharo14/"*.image)
+          test "${#images[@]}" -eq 1
+          test -f "${images[0]}"
+          echo "MOOSE_STABLE_IMAGE=${images[0]}" >> "$GITHUB_ENV"
       - name: Load and test in a clean image
-        run: smalltalkci -s '${{ matrix.image }}' '${{ matrix.config }}'
+        run: |
+          if [ -n "${MOOSE_STABLE_IMAGE:-}" ]; then
+            smalltalkci -s '${{ matrix.image }}' --image "$MOOSE_STABLE_IMAGE" '${{ matrix.config }}'
+          else
+            smalltalkci -s '${{ matrix.image }}' '${{ matrix.config }}'
+          fi
       - name: Upload JUnit results
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: ${{ matrix.image }}-test-results
-          path: FAMIXNGSQL-3-Pharo13-14-Moose13.xml
+          name: ${{ matrix.label || matrix.image }}-test-results
+          path: FAMIXNGSQL-2.1-Pharo13-14-Moose13.xml
           if-no-files-found: warn
           retention-days: 14

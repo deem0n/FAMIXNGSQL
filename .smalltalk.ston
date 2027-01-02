@@ -1,5 +1,5 @@
 SmalltalkCISpec {
-    #name : 'FAMIXNGSQL-3-Pharo13-14-Moose13',
+    #name : 'FAMIXNGSQL-2.1-Pharo13-14-Moose13',
     #loading : [
         SCIMetacelloLoadSpec {
             #baseline : 'FAMIXNGSQL',

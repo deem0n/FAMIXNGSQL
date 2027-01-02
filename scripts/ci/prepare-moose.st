@@ -29,11 +29,11 @@ IceRepository registry copy do: [ :repository |
         on: MCMergeOrLoadWarning do: [ :warning | warning load ] ].
 
 "Moose 13 already supplies these tools and their dependencies. Load complete
- packages from the pinned fork, avoiding unrelated moving baseline dependencies.
+ packages from the pinned v2.0.8-based fork, preserving Moose 13 stable APIs.
  The MooseIDE fork itself is separately tested from clean Pharo by its full CI."
 [ | repository loader |
 repository := MCGitHubRepository location:
-    'github://deem0n/MooseIDE:0078da66db3575346e3a25402a90684686234f07/src'.
+    'github://deem0n/MooseIDE:7503d630fd3ba360caea64dc96a8f0e15b644bb8/src'.
 loader := MCVersionLoader new.
 #('MooseIDE-Core' 'MooseIDE-Core-Reporter' 'MooseIDE-LayerVisualization'
   'MooseIDE-Meta' 'MooseIDE-Tests') do: [ :packageName |
