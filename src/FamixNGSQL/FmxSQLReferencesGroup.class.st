@@ -74,7 +74,6 @@ FmxSQLReferencesGroup >> incomingReferencesGroupReference [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ incomingReferencesGroupReference
 ]
 
@@ -92,7 +91,6 @@ FmxSQLReferencesGroup >> references [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ references
 ]
 

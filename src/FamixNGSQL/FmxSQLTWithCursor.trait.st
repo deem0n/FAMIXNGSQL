@@ -43,7 +43,6 @@ FmxSQLTWithCursor >> cursors [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ cursors
 ]
 

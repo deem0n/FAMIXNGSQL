@@ -1,5 +1,61 @@
 # Changelog
 
+## 2.1.0 — 2027-01-02
+
+Targets **Pharo 14 with Moose 13 stable** and retains Pharo 13 CI. Integrates the
+Moose compatibility and routine-analysis PRs previously tracked for v3.0.0.
+The existing v1.0.0 and v2.0.0 tags are unchanged.
+
+### Installation and compatibility
+
+- Use `github://deem0n/FAMIXNGSQL:v2.1.0/src` for the Core importer.
+- The README provides a standard-tool installation for the official Moose 13
+  stable / Pharo 14 image, with the same compatibility preparation used in CI.
+- Keep Famix on stable v1.2.1 plus the Name Cloud/containment fixes and MooseIDE
+  on stable v2.0.8 plus the Meta Browser, model-report, provider and layer fixes.
+- Extend the existing workflow to test the SHA-256-verified Moose 13 stable /
+  Pharo 14 image, alongside plain Pharo 13/14 and Moose 13 / Pharo 13.
+
+### Model and tooling
+
+- Qualify SQL names by schema, owner and overload; complete source-anchor bounds
+  and source availability for standard Moose tools.
+- Add SQL Source Text, co-usage, conservative dead-code and duplication presets,
+  plus Roassal 3 schema containment, foreign-key and routine-call graphs.
+- Improve the existing PetitParser SQL/PLpgSQL grammar and AST traversal for
+  CTEs, arrays, CASE, PERFORM, CALL, clauses, nested blocks and exception paths.
+- Infer dependencies from literal dynamic SQL and supported variable bindings,
+  including `format()` identifier placeholders. Preserve uncertainty instead of
+  inventing runtime targets.
+- Retain full CREATE definitions and routine execution metadata separately from
+  body text. Store reference positions in the original source and preserve them
+  through MSE; distinguish coarse source spans from uncertain targets.
+- Preserve diagnostic reports when Moose refreshes model caches.
+
+### Upgrade requirements
+
+This requested minor release includes migration-sensitive API/model changes;
+it is not universally backward compatible with 2.0.0.
+
+- Replace SQL-domain `query`/`query:` calls on views and derived tables with
+  `sqlQuery`/`sqlQuery:`. No legacy importer translation is installed.
+- Rebuild name indexes/bookmarks that depend on old Moose names. Reimport
+  databases for the new model; old MSE migration is not guaranteed.
+- Replace the unsupported `LegacyUI` group with `MooseIDE` and Roassal 3 views.
+
+### Known limits
+
+Parsing and resolution remain incomplete: the recorded application corpus has
+349 failed routines, one timeout, four failed views and many partial results.
+A missing link does not prove the absence of a dependency. Other PostgreSQL
+versions, universal Moose plugin compatibility and full HTML report export are
+not certified. The strengthened regeneration regression verifies complete importer-package
+ownership, resolving the historical behavior reported in issue #8 for the
+supported generation path.
+
+See the [release qualification](docs/release-2.1.0.md) and
+[routine-analysis report](docs/routine-analysis-qualification.md).
+
 ## 2.0.0 — 2026-09-17
 
 This is the Pharo 13 / Moose 13 migration of FAMIXNGSQL. It supersedes the

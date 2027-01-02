@@ -1,16 +1,17 @@
 Class {
-	#name : #FmxSQLSymbolResolutionVisitorTest,
-	#superclass : #TestCase,
+	#name : 'FmxSQLSymbolResolutionVisitorTest',
+	#superclass : 'TestCase',
 	#instVars : [
 		'model',
 		'function',
 		'view',
 		'triggerFunction'
 	],
-	#category : 'FamixNGSQL-Importer-Tests'
+	#category : 'FamixNGSQL-Importer-Tests',
+	#package : 'FamixNGSQL-Importer-Tests'
 }
 
-{ #category : #helpers }
+{ #category : 'helpers' }
 FmxSQLSymbolResolutionVisitorTest >> createColumn: aName inTable: aFmxSQLTable [
 	^ FmxSQLColumn new
 		columnsContainer: aFmxSQLTable;
@@ -19,7 +20,7 @@ FmxSQLSymbolResolutionVisitorTest >> createColumn: aName inTable: aFmxSQLTable [
 		yourself
 ]
 
-{ #category : #helpers }
+{ #category : 'helpers' }
 FmxSQLSymbolResolutionVisitorTest >> createStoredProcedure: aProcedureName [
 	^ FmxSQLStoredProcedure new
 		name: aProcedureName;
@@ -27,7 +28,7 @@ FmxSQLSymbolResolutionVisitorTest >> createStoredProcedure: aProcedureName [
 		yourself
 ]
 
-{ #category : #helpers }
+{ #category : 'helpers' }
 FmxSQLSymbolResolutionVisitorTest >> createTable: aTableName [
 	^ FmxSQLTable new
 		name: aTableName;
@@ -35,7 +36,7 @@ FmxSQLSymbolResolutionVisitorTest >> createTable: aTableName [
 		yourself
 ]
 
-{ #category : #helpers }
+{ #category : 'helpers' }
 FmxSQLSymbolResolutionVisitorTest >> createTable: aTableName withColumns: aCollectionOfColumnNames [
 	| table |
 	table := self createTable: aTableName.
@@ -43,7 +44,7 @@ FmxSQLSymbolResolutionVisitorTest >> createTable: aTableName withColumns: aColle
 	^ table
 ]
 
-{ #category : #helpers }
+{ #category : 'helpers' }
 FmxSQLSymbolResolutionVisitorTest >> createTrigger: aString calling: aFmxSQLTriggerStoredProcedure onTable: aFmxSQLTable [ 
 	^ FmxSQLTrigger new
 		name: aString;
@@ -52,7 +53,7 @@ FmxSQLSymbolResolutionVisitorTest >> createTrigger: aString calling: aFmxSQLTrig
 		yourself
 ]
 
-{ #category : #convenient }
+{ #category : 'convenient' }
 FmxSQLSymbolResolutionVisitorTest >> find: aClass in: aCollection thenDo: aBlockClosure [
 	^ aCollection
 		detect: [ :x | x class = aClass ]
@@ -60,15 +61,15 @@ FmxSQLSymbolResolutionVisitorTest >> find: aClass in: aCollection thenDo: aBlock
 		ifNone: [ NotFound signalFor: aClass in: aCollection ]
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> parseAndVisitFunction: aFunctionCode [
 	^ self parseAndVisitFunction: function withSourceCode: aFunctionCode
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> parseAndVisitFunction: functionForWhichASTNeedsVisit withSourceCode: aFunctionCode [
 	| visitor |
-	visitor := (FmxSQLSymbolResolutionVisitor model: model function: functionForWhichASTNeedsVisit).
+	functionForWhichASTNeedsVisit source: aFunctionCode. visitor := (FmxSQLSymbolResolutionVisitor model: model function: functionForWhichASTNeedsVisit).
 	visitor errorReport 
 		catchWarningsDuring: [ 
 			(PostgreSQLParser parseStoredProcedureBody: aFunctionCode)
@@ -77,12 +78,12 @@ FmxSQLSymbolResolutionVisitorTest >> parseAndVisitFunction: functionForWhichASTN
 	self assert: visitor errorReport errors isEmpty
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> parseAndVisitTriggerFunction: aFunctionCode [
 	^ self parseAndVisitFunction: triggerFunction withSourceCode: aFunctionCode
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> parseAndVisitView: aViewCode [
 	| visitor |
 	visitor := (FmxSQLSymbolResolutionVisitor model: model view: view).
@@ -95,7 +96,7 @@ FmxSQLSymbolResolutionVisitorTest >> parseAndVisitView: aViewCode [
 	self assert: visitor errorReport errors isEmpty
 ]
 
-{ #category : #running }
+{ #category : 'running' }
 FmxSQLSymbolResolutionVisitorTest >> setUp [
 	super setUp.
 	model := FmxSQLModel new.
@@ -114,7 +115,15 @@ FmxSQLSymbolResolutionVisitorTest >> setUp [
 								yourself
 ]
 
-{ #category : #parsing }
+{ #category : 'tests-dependencies' }
+FmxSQLSymbolResolutionVisitorTest >> testAggregateOrderClauseBelongsToQuery [
+ self createTable: 'orders' withColumns: #('id').
+ self createStoredProcedure: 'array_agg'.
+ self parseAndVisitView: 'SELECT array_agg(id ORDER BY id) FROM orders'.
+ self assert: ((model allWithType: FmxSQLOrderByClause) allSatisfy: [:clause | clause sqlQuery isKindOf: FmxSQLSelectQuery])
+]
+
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testAliasedColumnWithAliasBeingTheNameOfATableInFromClause [
 	| table |
 	table := self createTable: #t withColumns: #(c1 c2).
@@ -123,7 +132,7 @@ FmxSQLSymbolResolutionVisitorTest >> testAliasedColumnWithAliasBeingTheNameOfATa
 FROM t'
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testAliasedColumnWithConstantInDefinition [
 	| table |
 	table := self createTable: #t withColumns: #(c1 c2).
@@ -133,7 +142,7 @@ FROM t
 WHERE const = 3'.
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testAliasedColumnWithSameNameAsTable [
 	| table |
 	table := self createTable: #t withColumns: #(c1 c2).
@@ -141,7 +150,7 @@ FmxSQLSymbolResolutionVisitorTest >> testAliasedColumnWithSameNameAsTable [
 	self parseAndVisitView: 'SELECT t.c1 AS t FROM t'
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testAliasedColumnWithSameNameAsTableAndThenTableStillReferencedThroughTheInitialName [
 	| table |
 	table := self createTable: #t withColumns: #(c1 c2).
@@ -151,7 +160,7 @@ FROM t
 WHERE t.c1 = 1 AND t.c2 = 2' "the 't' here still points on the t in the FROM clause"
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testAliasedDerivedTable [
 	| table |
 	table := self createTable: #t2 withColumns: #(c2).
@@ -161,12 +170,12 @@ FROM (SELECT t2.c2 AS c FROM t2) t
 WHERE t.c = 1'.
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testAliasingMethodsResult [
 	self createTable: 'table1' withColumns: #('column1' 'column2').
 	self createStoredProcedure: 'function1'.
 	self createStoredProcedure: 'function2'.
-	self createStoredProcedure: 'SUM'.
+	self createStoredProcedure: 'sum'.
 	self
 		parseAndVisitFunction:
 			'DECLARE
@@ -181,7 +190,7 @@ BEGIN
 END;'
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testBuggyColumnAliasInViewSelectQuery [
 	self createTable: #t2 withColumns: #(c1).
 
@@ -190,7 +199,7 @@ FmxSQLSymbolResolutionVisitorTest >> testBuggyColumnAliasInViewSelectQuery [
 FROM (SELECT c1 AS t2 FROM t2) t'
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testClassicDeclaration [
 	self
 		parseAndVisitFunction:
@@ -203,7 +212,7 @@ END;'.
 	self assert: function localVariables first type name equals: 'delegation_scope'
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testColumnAliased [
 	| table alias referencesGroup |
 	table := self createTable: #t withColumns: #(c1 c2).
@@ -228,7 +237,16 @@ FROM t'.
 	self assertCollection: referencesGroup references hasSameElements: (table references select: [ :ref | ref source isSelectClause ]) , (table columnNamed: #c1) references
 ]
 
-{ #category : #parsing }
+{ #category : 'tests-dependencies' }
+FmxSQLSymbolResolutionVisitorTest >> testCommonTableExpressionDependencies [
+ | table |
+ table := self createTable: 'orders' withColumns: #('id').
+ self parseAndVisitView: 'WITH selected AS (SELECT id FROM orders) SELECT id FROM selected'.
+ self assert: ((view queryOutgoing: FmxSQLTableReference) opposites includes: table).
+ self assert: (model allWithType: FmxSQLDerivedTable) size equals: 1
+]
+
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testCopyTypeDeclaration [
 	| table columnType column |
 	table := FmxSQLTable new
@@ -256,7 +274,7 @@ END;'.
 	self assert: function localVariables first type equals: columnType
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testCursorDeclaration [
 	self
 		parseAndVisitFunction:
@@ -269,7 +287,7 @@ END;'.
 	self assert: function localVariables first type name equals: 'refcursor'
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testCursorDeclaration2 [
 	| cursor |
 	self createTable: 'test_table'.
@@ -296,7 +314,7 @@ END;'.
 			self assert: fromClause outgoingTableReferences first table name equals: 'test_table' ]
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testCursorDeclaration3 [
 	| cursor |
 	self createTable: 'test_table'.
@@ -325,7 +343,7 @@ END;'.
 			self assert: fromClause outgoingTableReferences first table name equals: 'test_table' ]
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testCursorWithParameterDeclaration [
 	| cursor testTable |
 	testTable := self createTable: 'test_table'.
@@ -354,7 +372,7 @@ END;'.
 			self assert: fromClause outgoingTableReferences first table equals: testTable ]
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testCursorWithParameterDeclarationAndAccessToIt [
 	| cursor |
 	self createTable: 'test_table'.
@@ -375,7 +393,7 @@ END;'.
 			self assert: selectClause accesses first variable equals: cursor parameters first ]
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testDeleteQueryInCodeWithWhereAndAnd [
 	| query fromClause whereClause tableInFrom |
 	tableInFrom := self createTable: 'direct_population_snapshot' withColumns: #('issue_id' 'event').
@@ -405,7 +423,7 @@ END;'.
 	self assert: whereClause accesses size equals: 1.
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testDoubleAlias [
 	self createTable: #initiative withColumns: #(id).
 	self
@@ -434,7 +452,34 @@ END;'.
 			self assert: alias incomingAccesses size equals: 1 ]
 ]
 
-{ #category : #parsing }
+{ #category : 'tests-dependencies' }
+FmxSQLSymbolResolutionVisitorTest >> testHavingAndOffsetCalls [
+ | routine |
+ self createTable: 'orders' withColumns: #('id').
+ routine := self createStoredProcedure: 'threshold'.
+ self parseAndVisitView: 'SELECT id FROM orders GROUP BY id HAVING id > threshold() OFFSET threshold()'.
+ self assert: ((view queryOutgoing: FmxSQLStoredProcedureCall) opposites includes: routine)
+]
+
+{ #category : 'tests-dependencies' }
+FmxSQLSymbolResolutionVisitorTest >> testInsertReturningRoutineDependency [
+ | table called |
+ table := self createTable: 'orders' withColumns: #('id').
+ called := self createStoredProcedure: 'decorate'.
+ self parseAndVisitFunction: 'BEGIN INSERT INTO orders(id) VALUES (1) RETURNING decorate(id); END;'.
+ self assert: ((function queryOutgoing: FmxSQLTableReference) opposites includes: table).
+ self assert: ((function queryOutgoing: FmxSQLStoredProcedureCall) opposites includes: called)
+]
+
+{ #category : 'tests-dependencies' }
+FmxSQLSymbolResolutionVisitorTest >> testLoopContainsSQLDependencies [
+ | table |
+ table := self createTable: 'orders' withColumns: #('id').
+ self parseAndVisitFunction: 'BEGIN FOR i IN 1..3 LOOP UPDATE orders SET id = i; END LOOP; END;'.
+ self assert: ((function queryOutgoing: FmxSQLTableReference) opposites includes: table)
+]
+
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testReferenceGroupAliased [
 	| table alias referencesGroup |
 	table := self createTable: #t withColumns: #(c1 c2).
@@ -459,7 +504,7 @@ FROM t'.
 	self assertCollection: referencesGroup references hasSameElements: (table references select: [ :ref | ref source isSelectClause ]) , (table columnNamed: #c1) references , (table columnNamed: #c2) references
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testReferenceToNewInTriggerStoredProcedure [
 	| table trigger newLocalVariable oldLocalVariable |
 	table := self createTable: #t withColumns: #(id).
@@ -493,7 +538,7 @@ END;'.
 
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testResolutionOfAccessOfAttributeForAliasedTable [
 	| table selectClause fromClause |
 	table := self createTable: #t withColumns: #(t).
@@ -512,7 +557,7 @@ FmxSQLSymbolResolutionVisitorTest >> testResolutionOfAccessOfAttributeForAliased
 	self assert: fromClause outgoingTableReferences first to equals: table.
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testReturningNewInTriggerStoredProcedure [
 	| table trigger |
 	table := self createTable: #t withColumns: #(id).
@@ -525,7 +570,7 @@ BEGIN
 END;'.
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testRowTypeDeclaration [
 	| table |
 	table := FmxSQLTable new
@@ -543,7 +588,7 @@ END;'.
 	self assert: function localVariables first type equals: table
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testSelectWithJoinAndAliasing [
 	self createTable: #initiative withColumns: #(id issue_id).
 	self createTable: #battle withColumns: #(losing_initiative_id).
@@ -561,7 +606,7 @@ END;'.
 	
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testSelectWithSubqueryAliasing [
 	self parseAndVisitView: ' SELECT subquery.string,
     subquery.major,
@@ -570,7 +615,7 @@ FmxSQLSymbolResolutionVisitorTest >> testSelectWithSubqueryAliasing [
    FROM ( VALUES (''3.0.5''::text,3,0,5)) subquery(string, major, minor, revision)'
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testSelectWithSubqueryAliasing2 [
 	self createTable: 'support' withColumns: #('cle_personne' 'debut' 'cle' 'cle_personne').
 	self createStoredProcedure: 'min'.
@@ -584,7 +629,7 @@ FmxSQLSymbolResolutionVisitorTest >> testSelectWithSubqueryAliasing2 [
   WHERE ((support.cle_personne = premierssupports.cle_personne) AND (support.debut = premierssupports.min))'
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testStoredProcedureInvocation [
 	self createStoredProcedure: 'myfunction'.
 	self
@@ -595,7 +640,7 @@ BEGIN
 END;'
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testStoredProcedureWithForLoop [
 	self
 		parseAndVisitFunction:
@@ -608,7 +653,12 @@ BEGIN
 END;'
 ]
 
-{ #category : #parsing }
+{ #category : 'tests-dependencies' }
+FmxSQLSymbolResolutionVisitorTest >> testTypedLiteralDoesNotAbortRoutine [
+ self parseAndVisitFunction: 'BEGIN PERFORM INTERVAL ''1 day''; END;'
+]
+
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testUpdateQueryInFunction [
 	self createTable: 'affectation' withColumns: #('fin' 'cle_equipe').
 	
@@ -620,7 +670,15 @@ BEGIN
 END;'.
 ]
 
-{ #category : #parsing }
+{ #category : 'tests-dependencies' }
+FmxSQLSymbolResolutionVisitorTest >> testUpdateTargetDependency [
+ | table |
+ table := self createTable: 'orders' withColumns: #('id').
+ self parseAndVisitFunction: 'BEGIN UPDATE orders SET id = 2 WHERE id = 1; END;'.
+ self assert: ((function queryOutgoing: FmxSQLTableReference) opposites includes: table)
+]
+
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testVariableAccess [
 	self
 		parseAndVisitFunction:
@@ -639,7 +697,7 @@ END;'.
 	self assert: function accesses size equals: 3
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testVariableAssignation [
 	self
 		parseAndVisitFunction:
@@ -654,7 +712,7 @@ END;'.
 	self assert: function accesses size equals: 1
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testVariableWithTypeRecord [
 	self createTable: #t withColumns: #('c1' 'c2').
 	self
@@ -667,7 +725,7 @@ BEGIN
 END;'.
 ]
 
-{ #category : #parsing }
+{ #category : 'parsing' }
 FmxSQLSymbolResolutionVisitorTest >> testVariableWithTypeRecordWithWildcard [
 	self createTable: #t withColumns: #('c1' 'c2').
 	self
@@ -680,7 +738,7 @@ BEGIN
 END;'.
 ]
 
-{ #category : #tests }
+{ #category : 'tests' }
 FmxSQLSymbolResolutionVisitorTest >> testQualifiedCallPreservesOverloadCandidates [
 	| namespace otherNamespace one two unrelated call |
 	namespace := FmxSQLNamespace new name: 'app'; mooseModel: model; yourself.
@@ -694,4 +752,29 @@ FmxSQLSymbolResolutionVisitorTest >> testQualifiedCallPreservesOverloadCandidate
 	self assert: (call candidates includes: one).
 	self assert: (call candidates includes: two).
 	self deny: (call candidates includes: unrelated)
+]
+
+{ #category : 'tests-dependencies' }
+FmxSQLSymbolResolutionVisitorTest >> testQualifiedCommonTableReference [
+ | table |
+ table := self createTable: 'orders' withColumns: #('id').
+ self parseAndVisitView: 'WITH selected AS (SELECT id FROM orders) SELECT selected.id FROM selected'.
+ self assert: ((view queryOutgoing: FmxSQLTableReference) opposites includes: table)
+]
+
+{ #category : 'tests-dependencies' }
+FmxSQLSymbolResolutionVisitorTest >> testQualifiedDerivedTableReference [
+ | table |
+ table := self createTable: 'orders' withColumns: #('id').
+ self parseAndVisitView: 'SELECT selected.id FROM (SELECT id FROM orders) selected'.
+ self assert: ((view queryOutgoing: FmxSQLTableReference) opposites includes: table).
+ self assert: (model allWithType: FmxSQLDerivedTable) size equals: 1
+]
+
+{ #category : 'tests-dependencies' }
+FmxSQLSymbolResolutionVisitorTest >> testRecursiveCommonTableDependency [
+ | table |
+ table := self createTable: 'orders' withColumns: #('id').
+ self parseAndVisitView: 'WITH RECURSIVE selected AS (SELECT id FROM orders UNION ALL SELECT id FROM selected) SELECT id FROM selected'.
+ self assert: ((view queryOutgoing: FmxSQLTableReference) opposites includes: table)
 ]

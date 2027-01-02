@@ -67,7 +67,6 @@ FmxSQLColumn >> references [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ references
 ]
 

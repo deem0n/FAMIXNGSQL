@@ -43,7 +43,6 @@ FmxSQLTWithTriggers >> triggers [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ triggers
 ]
 

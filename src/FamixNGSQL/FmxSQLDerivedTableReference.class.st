@@ -14,12 +14,19 @@ I am a reference to a derived table.
 |---|
 | `derivedTable` | `FmxSQLDerivedTableReference` | `references` | `FmxSQLDerivedTable` | |
 
+### Other
+| Relation | Origin | Opposite | Type | Comment |
+|---|
+| `qualifiedReference` | `FmxSQLTWithQualifiedReference` | `references` | `FmxSQLQualifiedReference` | |
+
 
 
 "
 Class {
 	#name : 'FmxSQLDerivedTableReference',
 	#superclass : 'FmxSQLReference',
+	#traits : 'FmxSQLTWithQualifiedReference',
+	#classTraits : 'FmxSQLTWithQualifiedReference classTrait',
 	#instVars : [
 		'#derivedTable => FMOne type: #FmxSQLDerivedTable opposite: #references',
 		'#source => FMOne type: #FmxSQLTWithDerivedTableReference opposite: #outgoingDerivedTableReferences'

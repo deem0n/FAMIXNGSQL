@@ -54,7 +54,6 @@ FmxSQLColumnsContainerAlias >> columnAliases [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ columnAliases
 ]
 

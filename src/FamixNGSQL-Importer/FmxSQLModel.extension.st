@@ -1,6 +1,6 @@
-Extension { #name : #FmxSQLModel }
+Extension { #name : 'FmxSQLModel' }
 
-{ #category : #'*FamixNGSQL-Importer' }
+{ #category : '*FamixNGSQL-Importer' }
 FmxSQLModel >> ensureRelationMembers [
 	"Partial analysis can leave an entity linked before it is registered.
 	Include the complete relation graph so MSE does not lose anchors or targets."
@@ -21,7 +21,7 @@ FmxSQLModel >> ensureRelationMembers [
 						related mooseModel: self ] ] ] ] ]
 ]
 
-{ #category : #'*FamixNGSQL-Importer' }
+{ #category : '*FamixNGSQL-Importer' }
 FmxSQLModel >> analysisReport [
 	"Serializable companion to MSE: analysis caches are not part of the metamodel."
 	| describe routines views counts |
@@ -55,17 +55,20 @@ FmxSQLModel >> analysisReport [
 		yourself
 ]
 
-{ #category : #'*FamixNGSQL-Importer' }
+{ #category : '*FamixNGSQL-Importer' }
 FmxSQLModel >> errorReport [
-	^ self cacheAt: #errorReport
+	"Keep diagnostics when Moose flushes derived caches during installation."
+
+	^ self attributeAt: #errorReport ifAbsent: [ self cacheAt: #errorReport ]
 ]
 
-{ #category : #'*FamixNGSQL-Importer' }
+{ #category : '*FamixNGSQL-Importer' }
 FmxSQLModel >> errorReport: anErrorReport [
-	^ self cacheAt: #errorReport put: anErrorReport
+
+	^ self attributeAt: #errorReport put: anErrorReport
 ]
 
-{ #category : #'*FamixNGSQL-Importer' }
+{ #category : '*FamixNGSQL-Importer' }
 FmxSQLModel >> gtInspectorErrorReportIn: composite [
 	<gtInspectorPresentationOrder: 20>
 	^ composite fastTable

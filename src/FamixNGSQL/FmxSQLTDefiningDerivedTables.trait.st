@@ -43,7 +43,6 @@ FmxSQLTDefiningDerivedTables >> derivedTablesDefined [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ derivedTablesDefined
 ]
 

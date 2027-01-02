@@ -104,7 +104,6 @@ FmxSQLView >> sqlQuery [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ sqlQuery
 ]
 
@@ -122,7 +121,6 @@ FmxSQLView >> references [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ references
 ]
 

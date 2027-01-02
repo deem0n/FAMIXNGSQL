@@ -59,7 +59,6 @@ FmxSQLSelectQuery >> recordLocalVariables [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ recordLocalVariables
 ]
 

@@ -65,7 +65,6 @@ FmxSQLLocalVariable >> accesses [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ accesses
 ]
 

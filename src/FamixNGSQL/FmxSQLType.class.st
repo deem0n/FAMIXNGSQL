@@ -66,7 +66,6 @@ FmxSQLType >> columns [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ columns
 ]
 
@@ -84,7 +83,6 @@ FmxSQLType >> references [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ references
 ]
 

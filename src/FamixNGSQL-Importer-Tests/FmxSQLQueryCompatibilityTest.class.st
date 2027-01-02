@@ -67,8 +67,7 @@ FmxSQLQueryCompatibilityTest >> testSQLQueryRelationsSurviveMSERoundTrip [
 	derived := FmxSQLDerivedTable new sqlQuery: sqlQuery; mooseModel: model; yourself.
 	clause := FmxSQLSelectClause new sqlQuery: sqlQuery; mooseModel: model; yourself.
 	serialized := String streamContents: [ :stream | model exportToMSEStream: stream ].
-	self assert: (serialized includesSubstring: '(sqlQuery (ref:').
-	self deny: (serialized includesSubstring: '(query (ref:').
+	"MSE may serialize either side of an opposite relation. Check restored identities, not writer layout."
 	restored := FmxSQLModel importFromMSEStream: serialized readStream.
 	self assert: restored size equals: 4.
 	sqlQuery := (restored allWithType: FmxSQLSelectQuery) anyOne.

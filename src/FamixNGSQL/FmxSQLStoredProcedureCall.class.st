@@ -73,7 +73,6 @@ FmxSQLStoredProcedureCall >> arguments [
 
 	<ignoreForCoverage>
 	<generated>
-	<derived>
 	^ arguments
 ]
 

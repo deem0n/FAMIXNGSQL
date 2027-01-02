@@ -1,10 +1,11 @@
 Class {
-	#name : #BaselineOfFAMIXNGSQL,
-	#superclass : #BaselineOf,
-	#category : #BaselineOfFAMIXNGSQL
+	#name : 'BaselineOfFAMIXNGSQL',
+	#superclass : 'BaselineOf',
+	#category : 'BaselineOfFAMIXNGSQL',
+	#package : 'BaselineOfFAMIXNGSQL'
 }
 
-{ #category : #baselines }
+{ #category : 'baselines' }
 BaselineOfFAMIXNGSQL >> baseline: spec [
 	<baseline>
 	spec
@@ -19,6 +20,10 @@ BaselineOfFAMIXNGSQL >> baseline: spec [
 						requires: #('FamixNGSQL' 'PostgreSQLParser' 'PgMetadata' 'SymbolResolver' 'PetitParser') ];
 				package: #'FamixNGSQL-Importer-Tests'
 					with: [ spec requires: #('FamixNGSQL-Importer' 'PgMetadata-Tests') ];
+				package: #'FamixNGSQL-MooseIDE'
+					with: [ spec requires: #('FamixNGSQL-Importer') ];
+				package: #'FamixNGSQL-MooseIDE-Tests'
+					with: [ spec requires: #('FamixNGSQL-MooseIDE') ];
 				package: #'FamixNGSQL-GTInspectorExtension'
 					with: [ spec requires: #('FamixNGSQL-Importer') ];
 				package: #FAMIXNGSQLAnalysis
@@ -29,7 +34,7 @@ BaselineOfFAMIXNGSQL >> baseline: spec [
 			spec
 				baseline: 'Famix'
 				with: [ spec
-						repository: 'github://moosetechnology/Famix:4fd41546375e0ab86a4920eff547cc898e22db0b/src';
+						repository: 'github://deem0n/Famix:d9a93c6b5caf47e893ab192c857ee9be01f66201/src';
 						loads: #('Core' 'Basic') ].
 			spec
 				baseline: 'SymbolResolver'
@@ -37,7 +42,7 @@ BaselineOfFAMIXNGSQL >> baseline: spec [
 			spec
 				baseline: 'PostgreSQLParser'
 				with: [ spec
-						repository: 'github://deem0n/PostgreSQLParser:f9d1b0850cb7cde2839760d87f54f04ba9de315e/src';
+						repository: 'github://deem0n/PostgreSQLParser:b3f3fb291b1d06b60049fb8330086c6cb43c4900/src';
 						loads: #('core-no-gui') ].
 			spec
 				baseline: 'PetitParser'
@@ -47,7 +52,7 @@ BaselineOfFAMIXNGSQL >> baseline: spec [
 			spec
 				baseline: 'PgMetadata'
 				with: [ spec
-					repository: 'github://deem0n/PgMetadata:5abe3134238b4f84f7d1e02e28d9aee45aee5c61';
+					repository: 'github://deem0n/PgMetadata:eac90f222315317ffb12ab6173c91c27a7b123ce';
 					loads: #('Core') ].
 			spec project: 'PgMetadata-Tests' copyFrom: 'PgMetadata'
 				with: [ spec loads: #('Tests') ].
@@ -66,5 +71,6 @@ BaselineOfFAMIXNGSQL >> baseline: spec [
 				group: 'Generator' with: #('Core' 'FAMIXNGSQLMetamodelGenerator');
 				group: 'GeneratorTests' with: #('Generator' 'FAMIXNGSQLMetamodelGenerator-Tests');
 				group: 'Tests' with: #('Core' 'FamixNGSQL-Importer-Tests');
-				group: 'LegacyUI' with: #('Core' 'FamixNGSQL-GTInspectorExtension' 'FAMIXNGSQLAnalysis' 'FAMIXNGSQLAnalysis-ConnectionsManager') ]
+				group: 'MooseIDE' with: #('Core' 'FamixNGSQL-MooseIDE');
+				group: 'MooseIDETests' with: #('MooseIDE' 'FamixNGSQL-MooseIDE-Tests') ]
 ]
