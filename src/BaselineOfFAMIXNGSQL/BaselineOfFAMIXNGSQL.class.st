@@ -7,70 +7,54 @@ Class {
 
 { #category : 'baselines' }
 BaselineOfFAMIXNGSQL >> baseline: spec [
+
 	<baseline>
-	spec
-		for: #common
-		do: [ spec
-				package: #FAMIXNGSQLMetamodelGenerator
-					with: [ spec requires: #('Famix') ];
-				package: #'FAMIXNGSQLMetamodelGenerator-Tests'
-					with: [ spec requires: #('FAMIXNGSQLMetamodelGenerator') ];
-				package: #'FamixNGSQL-Importer'
-					with: [ spec
-						requires: #('FamixNGSQL' 'PostgreSQLParser' 'PgMetadata' 'SymbolResolver' 'PetitParser') ];
-				package: #'FamixNGSQL-Importer-Tests'
-					with: [ spec requires: #('FamixNGSQL-Importer' 'PgMetadata-Tests') ];
-				package: #'FamixNGSQL-MooseIDE'
-					with: [ spec requires: #('FamixNGSQL-Importer') ];
-				package: #'FamixNGSQL-MooseIDE-Tests'
-					with: [ spec requires: #('FamixNGSQL-MooseIDE') ];
-				package: #'FamixNGSQL-GTInspectorExtension'
-					with: [ spec requires: #('FamixNGSQL-Importer') ];
-				package: #FAMIXNGSQLAnalysis
-					with: [ spec requires: #('TelescopeCytoscape') ];
-				package: #FamixNGSQL with: [ spec requires: #('Famix') ];
-				package: #'FAMIXNGSQLAnalysis-ConnectionsManager'
-					with: [ spec requires: #('DBConnectionsManager') ].
+	spec for: #common do: [
 			spec
-				baseline: 'Famix'
-				with: [ spec
+				package: #FAMIXNGSQLMetamodelGenerator with: [ spec requires: #( 'Famix' ) ];
+				package: #'FAMIXNGSQLMetamodelGenerator-Tests' with: [ spec requires: #( 'FAMIXNGSQLMetamodelGenerator' ) ];
+				package: #'FamixNGSQL-Importer'
+				with: [ spec requires: #( 'FamixNGSQL' 'PostgreSQLParser' 'PgMetadata' 'SymbolResolver' 'PetitParser' 'SmaCC_Javascript_Parser' ) ];
+				package: #'FamixNGSQL-Importer-Tests' with: [ spec requires: #( 'FamixNGSQL-Importer' 'PgMetadata-Tests' ) ];
+				package: #'FamixNGSQL-MooseIDE' with: [ spec requires: #( 'FamixNGSQL-Importer' ) ];
+				package: #'FamixNGSQL-MooseIDE-Tests' with: [ spec requires: #( 'FamixNGSQL-MooseIDE' ) ];
+				package: #'FamixNGSQL-GTInspectorExtension' with: [ spec requires: #( 'FamixNGSQL-Importer' ) ];
+				package: #FAMIXNGSQLAnalysis with: [ spec requires: #( 'TelescopeCytoscape' ) ];
+				package: #FamixNGSQL with: [ spec requires: #( 'Famix' ) ];
+				package: #'FAMIXNGSQLAnalysis-ConnectionsManager' with: [ spec requires: #( 'DBConnectionsManager' ) ].
+			spec baseline: 'Famix' with: [
+					spec
 						repository: 'github://deem0n/Famix:d9a93c6b5caf47e893ab192c857ee9be01f66201/src';
-						loads: #('Core' 'Basic') ].
+						loads: #( 'Core' 'Basic' ) ].
 			spec
 				baseline: 'SymbolResolver'
 				with: [ spec repository: 'github://Larcheveque/SymbolResolver:c6eb29c46cd36cabb8dff5d19329085ee8fa38c7/src' ].
-			spec
-				baseline: 'PostgreSQLParser'
-				with: [ spec
+			spec baseline: 'PostgreSQLParser' with: [
+					spec
 						repository: 'github://deem0n/PostgreSQLParser:b3f3fb291b1d06b60049fb8330086c6cb43c4900/src';
-						loads: #('core-no-gui') ].
-			spec
-				baseline: 'PetitParser'
-				with: [ spec
-						loads: #('Preprocessor');
+						loads: #( 'core-no-gui' ) ].
+			spec baseline: 'PetitParser' with: [
+					spec
+						loads: #( 'Preprocessor' );
 						repository: 'github://moosetechnology/PetitParser:5bdaf9f36793bf355e863c1accfbcc6162a6b034/src' ].
-			spec
-				baseline: 'PgMetadata'
-				with: [ spec
-					repository: 'github://deem0n/PgMetadata:eac90f222315317ffb12ab6173c91c27a7b123ce';
-					loads: #('Core') ].
-			spec project: 'PgMetadata-Tests' copyFrom: 'PgMetadata'
-				with: [ spec loads: #('Tests') ].
-			spec
-				baseline: 'DBConnectionsManager'
-				with: [ spec
+			spec baseline: 'PgMetadata' with: [
+					spec
+						repository: 'github://deem0n/PgMetadata:eac90f222315317ffb12ab6173c91c27a7b123ce';
+						loads: #( 'Core' ) ].
+			spec package: 'SmaCC_Javascript_Parser' with: [ spec requires: #('SmaCCRuntime'); repository: 'github://j-brant/SmaCC:f25ae5c14457a74253c0563362a2aa3dda7f4fb3/src' ].
+			spec baseline: 'SmaCCRuntime' with: [ spec repository: 'github://j-brant/SmaCC:f25ae5c14457a74253c0563362a2aa3dda7f4fb3/src' ].
+			spec project: 'PgMetadata-Tests' copyFrom: 'PgMetadata' with: [ spec loads: #( 'Tests' ) ].
+			spec baseline: 'DBConnectionsManager' with: [
+					spec
 						repository: 'github://juliendelplanque/DBConnectionsManager/repository';
 						loads: 'pgmetadata' ].
+			spec baseline: 'TelescopeCytoscape' with: [ spec repository: 'github://TelescopeSt/TelescopeCytoscape:v2.x.x/src' ].
 			spec
-				baseline: 'TelescopeCytoscape'
-				with: [ spec
-						repository: 'github://TelescopeSt/TelescopeCytoscape:v2.x.x/src' ].
-			spec
-				group: 'default' with: #('Core');
-				group: 'Core' with: #('FamixNGSQL' 'FamixNGSQL-Importer');
-				group: 'Generator' with: #('Core' 'FAMIXNGSQLMetamodelGenerator');
-				group: 'GeneratorTests' with: #('Generator' 'FAMIXNGSQLMetamodelGenerator-Tests');
-				group: 'Tests' with: #('Core' 'FamixNGSQL-Importer-Tests');
-				group: 'MooseIDE' with: #('Core' 'FamixNGSQL-MooseIDE');
-				group: 'MooseIDETests' with: #('MooseIDE' 'FamixNGSQL-MooseIDE-Tests') ]
+				group: 'default' with: #( 'Core' );
+				group: 'Core' with: #( 'FamixNGSQL' 'FamixNGSQL-Importer' );
+				group: 'Generator' with: #( 'Core' 'FAMIXNGSQLMetamodelGenerator' );
+				group: 'GeneratorTests' with: #( 'Generator' 'FAMIXNGSQLMetamodelGenerator-Tests' );
+				group: 'Tests' with: #( 'Core' 'FamixNGSQL-Importer-Tests' );
+				group: 'MooseIDE' with: #( 'Core' 'FamixNGSQL-MooseIDE' );
+				group: 'MooseIDETests' with: #( 'MooseIDE' 'FamixNGSQL-MooseIDE-Tests' ) ]
 ]

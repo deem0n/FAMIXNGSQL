@@ -10,6 +10,13 @@ work previously tracked as the v3 candidate. Version 3.0.0 is not published.
 See the [changelog](CHANGELOG.md), [2.1.0 release plan](docs/release-2.1.0.md)
 and [upgrade notes](#upgrading-from-200).
 
+The unreleased `moose13` branch also supports **PLV8 JavaScript routine
+analysis**: SQL passed to `plv8.execute`/`prepare`, literal-derived strings,
+function calls through `plv8.find_function`, and original-body source anchors.
+It uses SmaCC for JavaScript and the existing PetitParser PostgreSQL parser for
+embedded SQL. See [PLV8 support and limitations](docs/plv8-analysis.md).
+This feature is not included in the published `v2.1.0` tag.
+
 The import has two stages:
 
 1. [PgMetadata](https://github.com/deem0n/PgMetadata) reads PostgreSQL catalogs
