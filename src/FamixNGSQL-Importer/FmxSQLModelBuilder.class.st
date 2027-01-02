@@ -4,8 +4,8 @@ I build a model described by the FamixNGSQL meta-model from a connection to a Po
 Internally, I use PgMetadata and PostgreSQLParser.
 "
 Class {
-	#name : #FmxSQLModelBuilder,
-	#superclass : #Object,
+	#name : 'FmxSQLModelBuilder',
+	#superclass : 'Object',
 	#instVars : [
 		'databaseName',
 		'connection',
@@ -14,15 +14,17 @@ Class {
 		'errorReport',
 		'analysisTimeout'
 	],
-	#category : #'FamixNGSQL-Importer-Metadata'
+	#category : 'FamixNGSQL-Importer-Metadata',
+	#package : 'FamixNGSQL-Importer',
+	#tag : 'Metadata'
 }
 
-{ #category : #accessing }
+{ #category : 'accessing' }
 FmxSQLModelBuilder class >> pgClassTableColumnsNames [
 	^ #(oid relname relnamespace reltype reloftype relowner relam relfilenode reltablespace relpages reltuples relallvisible reltoastrelid relhasindex relisshared relpersistence relkind relnatts relchecks relhasoids relhasrules relhastriggers relhassubclass relrowsecurity relforcerowsecurity relispopulated relreplident relispartition relrewrite relfrozenxid relminmxid relacl reloptions relpartbound)
 ]
 
-{ #category : #'model building - specials' }
+{ #category : 'model building - specials' }
 FmxSQLModelBuilder >> addSpecialFunctions: mooseModel [
 	FmxSQLStoredProcedure new
 		name: 'exists';
@@ -35,7 +37,7 @@ FmxSQLModelBuilder >> addSpecialFunctions: mooseModel [
 		mooseModel: mooseModel
 ]
 
-{ #category : #'model building - specials' }
+{ #category : 'model building - specials' }
 FmxSQLModelBuilder >> addSpecialTables: mooseModel [
 	| pgClass |
 	pgClass := FmxSQLTable new
@@ -45,7 +47,7 @@ FmxSQLModelBuilder >> addSpecialTables: mooseModel [
 	self addStubColumns: self class pgClassTableColumnsNames toTable: pgClass.
 ]
 
-{ #category : #'model building - specials' }
+{ #category : 'model building - specials' }
 FmxSQLModelBuilder >> addStubColumns: columnsNames toTable: aFmxSQLTable [
 	columnsNames do: [ :str |
 		FmxSQLColumn new
@@ -55,7 +57,7 @@ FmxSQLModelBuilder >> addStubColumns: columnsNames toTable: aFmxSQLTable [
 			mooseModel: aFmxSQLTable mooseModel ]
 ]
 
-{ #category : #'model building' }
+{ #category : 'model building' }
 FmxSQLModelBuilder >> buildModel [
 	"Build an instance of MooseModel from the connection to the database and returns it."
 	| mooseModel |
@@ -93,17 +95,17 @@ FmxSQLModelBuilder >> buildModel [
 	^ mooseModel
 ]
 
-{ #category : #accessing }
+{ #category : 'accessing' }
 FmxSQLModelBuilder >> connection [
 	^ connection
 ]
 
-{ #category : #accessing }
+{ #category : 'accessing' }
 FmxSQLModelBuilder >> connection: anObject [
 	connection := anObject
 ]
 
-{ #category : #'model building - entities' }
+{ #category : 'model building - entities' }
 FmxSQLModelBuilder >> createConstraintsIn: aMooseModel [
 	metadata getConstraints
 		do: [ :o |
@@ -112,7 +114,7 @@ FmxSQLModelBuilder >> createConstraintsIn: aMooseModel [
 		displayingProgress: 'Creating constraints'
 ]
 
-{ #category : #'model building - entities' }
+{ #category : 'model building - entities' }
 FmxSQLModelBuilder >> createForeignTablesIn: mooseModel [
 	metadata getForeignTables do: [ :pgForeignTable |
 		|table|
@@ -153,7 +155,7 @@ FmxSQLModelBuilder >> createForeignTablesIn: mooseModel [
 			columnsContainer: table ] displayingProgress: 'Creating foreign tables'
 ]
 
-{ #category : #'model building - entities' }
+{ #category : 'model building - entities' }
 FmxSQLModelBuilder >> createNamespacesIn: aMooseModel [
 	metadata getNamespaces do: [ :pgNamespace |
 		pgToFamixEntities
@@ -164,14 +166,14 @@ FmxSQLModelBuilder >> createNamespacesIn: aMooseModel [
 						yourself) ] displayingProgress: 'Creating namespaces'
 ]
 
-{ #category : #'model building - linking entities' }
+{ #category : 'model building - linking entities' }
 FmxSQLModelBuilder >> createSourceAnchorsOfQualifiedNamesFor: model [
 	(model allWithType: FmxSQLQualifiedReference) do: [ :reference |
 		[ reference computeSourceAnchor ] on: Error do: [ :error |
 			self recordLinkingError: error for: reference ] ]
 ]
 
-{ #category : #'model building - entities' }
+{ #category : 'model building - entities' }
 FmxSQLModelBuilder >> createStoredProceduresIn: aMooseModel [
 	(metadata getFunctions
 		reject: [ :pgFunction | "Triggers are treated separately." pgFunction isSqlTriggerFunction ])
@@ -206,7 +208,7 @@ FmxSQLModelBuilder >> createStoredProceduresIn: aMooseModel [
 			pgToFamixEntities at: pgFunction put: function ] displayingProgress: 'Creating stored procedures'
 ]
 
-{ #category : #'model building - linking entities' }
+{ #category : 'model building - linking entities' }
 FmxSQLModelBuilder >> createTableInheritanceRelationsFor: mooseModel [
 	metadata getTables
 		select: [ :pgTable | pgTable parents isNotEmpty ]
@@ -218,7 +220,7 @@ FmxSQLModelBuilder >> createTableInheritanceRelationsFor: mooseModel [
 			table superTable: parentTables first ]
 ]
 
-{ #category : #'model building - entities' }
+{ #category : 'model building - entities' }
 FmxSQLModelBuilder >> createTablesIn: mooseModel [
 	metadata getTables do: [ :pgTable |
 		|table|
@@ -259,7 +261,7 @@ FmxSQLModelBuilder >> createTablesIn: mooseModel [
 			columnsContainer: table ] displayingProgress: 'Creating tables'
 ]
 
-{ #category : #'model building - entities' }
+{ #category : 'model building - entities' }
 FmxSQLModelBuilder >> createTriggerStoredProceduresIn: aMooseModel [
 	metadata getTriggerFunctions
 		do: [ :pgFunction | 
@@ -279,7 +281,7 @@ FmxSQLModelBuilder >> createTriggerStoredProceduresIn: aMooseModel [
 			"TODO: local variables" ] displayingProgress: 'Creating trigger stored procedures'
 ]
 
-{ #category : #'model building - entities' }
+{ #category : 'model building - entities' }
 FmxSQLModelBuilder >> createTriggersIn: aMooseModel [
 	self flag: #TODO. "Firing action, when, etc..."
 	metadata getTriggers do: [ :pgTrigger |
@@ -298,7 +300,7 @@ FmxSQLModelBuilder >> createTriggersIn: aMooseModel [
 			put: trigger. ] displayingProgress: 'Creating triggers'
 ]
 
-{ #category : #'model building - entities' }
+{ #category : 'model building - entities' }
 FmxSQLModelBuilder >> createTypesIn: aMooseModel [
 	metadata getDatatypes do: [ :pgDataType | 
 		pgToFamixEntities
@@ -309,7 +311,7 @@ FmxSQLModelBuilder >> createTypesIn: aMooseModel [
 					yourself) ] displayingProgress: 'Creating types'
 ]
 
-{ #category : #'model building - entities' }
+{ #category : 'model building - entities' }
 FmxSQLModelBuilder >> createViewsIn: aMooseModel [
 	(metadata getViews , metadata getMaterializedViews)
 		do: [ :pgView | 
@@ -335,23 +337,23 @@ FmxSQLModelBuilder >> createViewsIn: aMooseModel [
 								yourself) ] ] displayingProgress: 'Creating views'
 ]
 
-{ #category : #accessing }
+{ #category : 'accessing' }
 FmxSQLModelBuilder >> databaseName [
 	^ databaseName
 ]
 
-{ #category : #accessing }
+{ #category : 'accessing' }
 FmxSQLModelBuilder >> databaseName: anObject [
 	databaseName := anObject
 ]
 
-{ #category : #accessing }
+{ #category : 'accessing' }
 FmxSQLModelBuilder >> errorReport [
 	errorReport ifNil: [ errorReport := SRParsingReport new ].
 	^ errorReport
 ]
 
-{ #category : #'model building - linking entities' }
+{ #category : 'model building - linking entities' }
 FmxSQLModelBuilder >> linkColumnReferencesToNewAndOldLocalVariableFor: model [
 	(model allWithType: FmxSQLNewLocalVariable) , (model allWithType: FmxSQLOldLocalVariable) do: [ :newLocalVariable |
 		newLocalVariable columns do: [ :varCol |
@@ -376,7 +378,7 @@ FmxSQLModelBuilder >> linkColumnReferencesToNewAndOldLocalVariableFor: model [
 					for: newLocalVariable parentBehaviouralEntity ] ] ] ]
 ]
 
-{ #category : #'model building - diagnostics' }
+{ #category : 'model building - diagnostics' }
 FmxSQLModelBuilder >> recordLinkingError: error for: entity [
 	| diagnostics |
 	self errorReport addError: error.
@@ -386,30 +388,26 @@ FmxSQLModelBuilder >> recordLinkingError: error for: entity [
 		ifTrue: [ entity cacheAt: #analysisStatus put: #partial ]
 ]
 
-{ #category : #private }
+{ #category : 'private' }
 FmxSQLModelBuilder >> loadMetaData [
 	metadata := (PgMetadata database: self databaseName connection: self connection) extractMetadata.
 	^ metadata
 ]
 
-{ #category : #'model building - linking entities' }
+{ #category : 'model building - linking entities' }
 FmxSQLModelBuilder >> visitStoredProceduresFor: aMooseModel [
-	metadata getFunctions do: [ :pgFunction |
-		| function visitor |
-		function := pgToFamixEntities at: pgFunction.
-		(pgFunction isStub or: [ pgFunction isSqlAggregateFunction ])
-			ifTrue: [ function cacheAt: #analysisStatus put: #catalogOnly ]
-			ifFalse: [
-				(#('plpgsql' 'sql') includes: pgFunction language name)
-					ifFalse: [ function cacheAt: #analysisStatus put: #unsupportedLanguage ]
-					ifTrue: [
-						visitor := FmxSQLSymbolResolutionVisitor
-							model: aMooseModel function: function errorReport: self errorReport.
-						self analyse: function during: [ pgFunction ast acceptVisitor: visitor ] ] ]
-	] displayingProgress: 'Symbol resolution for stored procedures'
+
+	metadata getFunctions
+		do: [ :pgFunction |
+				| function |
+				function := pgToFamixEntities at: pgFunction.
+				(pgFunction isStub or: [ pgFunction isSqlAggregateFunction ])
+					ifTrue: [ function cacheAt: #analysisStatus put: #catalogOnly ]
+					ifFalse: [ self analyseRoutine: function metadata: pgFunction in: aMooseModel ] ]
+		displayingProgress: 'Symbol resolution for stored procedures'
 ]
 
-{ #category : #'model building - linking entities' }
+{ #category : 'model building - linking entities' }
 FmxSQLModelBuilder >> visitViewsDefinitionsFor: aMooseModel [
 	(metadata getViews , metadata getMaterializedViews) do: [ :pgView |
 		| view visitor |
@@ -420,18 +418,18 @@ FmxSQLModelBuilder >> visitViewsDefinitionsFor: aMooseModel [
 	] displayingProgress: 'Symbol resolution for views'
 ]
 
-{ #category : #accessing }
+{ #category : 'accessing' }
 FmxSQLModelBuilder >> analysisTimeout [
 	"Bound each entity independently; retain its source and partial model on failure."
 	^ analysisTimeout ifNil: [ 5 seconds ]
 ]
 
-{ #category : #accessing }
+{ #category : 'accessing' }
 FmxSQLModelBuilder >> analysisTimeout: aDuration [
 	analysisTimeout := aDuration
 ]
 
-{ #category : #'model building - diagnostics' }
+{ #category : 'model building - diagnostics' }
 FmxSQLModelBuilder >> analyse: entity during: aBlock [
 	| previousErrors previousWarnings status diagnostics |
 	previousErrors := self errorReport errors size.
@@ -458,7 +456,22 @@ FmxSQLModelBuilder >> analyse: entity during: aBlock [
 	^ status
 ]
 
-{ #category : #'model building - linking entities' }
+{ #category : 'model building - linking entities' }
+FmxSQLModelBuilder >> analyseRoutine: function metadata: pgFunction in: aMooseModel [
+
+	pgFunction language name = 'plv8' ifTrue: [
+			^ self
+				  analyse: function
+				  during: [ (FmxSQLPLV8Analyzer model: aMooseModel routine: function errorReport: self errorReport) analyse ] ].
+	(#( 'plpgsql' 'sql' ) includes: pgFunction language name)
+		ifFalse: [ function cacheAt: #analysisStatus put: #unsupportedLanguage ]
+		ifTrue: [
+				self analyse: function during: [
+					pgFunction ast acceptVisitor:
+						(FmxSQLSymbolResolutionVisitor model: aMooseModel function: function errorReport: self errorReport) ] ]
+]
+
+{ #category : 'model building - linking entities' }
 FmxSQLModelBuilder >> linkConstraintRoutines [
 	metadata getConstraints do: [ :pgConstraint |
 		pgConstraint calledFunctions ifNotEmpty: [ :functions |

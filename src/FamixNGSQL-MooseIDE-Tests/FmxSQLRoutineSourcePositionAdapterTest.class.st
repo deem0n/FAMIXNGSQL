@@ -53,6 +53,45 @@ SELECT a.id FROM app."Accounts" AS a'.
 ]
 
 { #category : 'tests' }
+FmxSQLRoutineSourcePositionAdapterTest >> testPLV8ReferenceNavigationAfterMSE [
+
+	| plv8Model plv8Routine namespace table report restored reference adapter interval |
+	plv8Model := FmxSQLModel new.
+	namespace := FmxSQLNamespace new
+		             name: 'app';
+		             mooseModel: plv8Model;
+		             yourself.
+	table := FmxSQLTable new
+		         name: 'orders';
+		         parentNamespace: namespace;
+		         mooseModel: plv8Model;
+		         yourself.
+	FmxSQLColumn new
+		name: 'id';
+		columnsContainer: table;
+		mooseModel: plv8Model.
+	plv8Routine := FmxSQLStoredProcedure new
+		               name: 'javascript';
+		               parentNamespace: namespace;
+		               languageName: 'plv8';
+		               source: 'const t="orders"; return plv8.execute(`SELECT id FROM app.${t}`);';
+		               mooseModel: plv8Model;
+		               yourself.
+	report := FmxSQLModelBuilder new errorReport.
+	(FmxSQLPLV8Analyzer model: plv8Model routine: plv8Routine errorReport: report) analyse.
+	restored := FmxSQLModel importFromMSEStream:
+		            (String streamContents: [ :stream | plv8Model exportToMSEStream: stream ]) readStream.
+	reference := (restored allWithType: FmxSQLTableReference) first.
+	plv8Routine := reference sourceAnchor entity.
+	adapter := FmxSQLSourceTextAdapter new
+		           initializeDisplayedText: plv8Routine sourceText andEntity: plv8Routine;
+		           yourself.
+	interval := adapter intervalForEntity: reference.
+	self assert: interval equals: (10 to: 15).
+	self assert: (adapter displayedText copyFrom: interval first to: interval last) equals: 'orders'
+]
+
+{ #category : 'tests' }
 FmxSQLRoutineSourcePositionAdapterTest >> testParsedFragmentNavigationSurvivesMSERoundTrip [
 
 	| clause adapter reference interval |
