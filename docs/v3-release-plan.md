@@ -1,6 +1,8 @@
 # FAMIXNGSQL v3.0.0 qualification
 
-Status: review and integration candidate, not a published release. Track all work in the [v3.0.0 milestone](https://github.com/deem0n/FAMIXNGSQL/milestone/1). The [installed-image audit](moose-compatibility-audit.md) records the original failures and limits of coverage.
+**Historical plan, superseded for the current release on 2027-01-02:** the user selected **2.1.0** for Pharo 14 / Moose 13 stable. See the [current release plan](release-2.1.0.md). The old dependency revisions, counts and unchecked v3 gates below are retained as history, not current installation instructions.
+
+Original status: review and integration candidate, not a published release. Track all work in the [v3.0.0 milestone](https://github.com/deem0n/FAMIXNGSQL/milestone/1). The [installed-image audit](moose-compatibility-audit.md) records the original failures and limits of coverage.
 
 ## Separate fixes
 

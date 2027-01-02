@@ -1,14 +1,16 @@
 # Optional Moose 13 integration
 
-In a Moose 13 / Pharo 13 image with MooseIDE already installed, load the `MooseIDE`
-group of FAMIXNGSQL. `MooseIDETests` adds its regression tests. The plain `Core`
-group does not load these packages or require the Moose UI. The snippet pins the
-review candidate; use `master` only after its prerequisite PRs are merged.
+Use the [Moose 13 stable / Pharo 14 installation in the README](../README.md#installation)
+to prepare the stable image and load the `MooseIDE` group. Pharo 13 remains in
+the compatibility matrix. `MooseIDETests` adds regression tests; the plain `Core`
+group does not load the UI adapters.
+
+After the image has been prepared, the release-specific load is:
 
 ```smalltalk
 Metacello new
     baseline: 'FAMIXNGSQL';
-    repository: 'github://deem0n/FAMIXNGSQL:4a3e0dcb11e7ce06684ba19d4addb61976b96498/src';
+    repository: 'github://deem0n/FAMIXNGSQL:v2.1.0/src';
     load: 'MooseIDE'.
 ```
 
@@ -19,7 +21,7 @@ or outside-fragment intervals produce no highlight. Definitions are not modified
 
 The dependency pin includes the cardinality-aware MooseQuery fix from
 `deem0n/Famix` PR #2, required for views with scalar query containment. This is
-fork-first v3 development work, not a published v3 release.
+compatibility fixes included in the 2.1.0 stable-image preparation.
 
 GitHub CI loads these optional tests in the ready-made Moose image. The plain
 Pharo job continues to test Core without GUI dependencies.
@@ -81,4 +83,4 @@ The builders return unopened `RSCanvas` objects. Use any imported SQL model; the
 
 Schema boxes contain table boxes, like class/method nesting examples. Foreign-key arrows point from the referencing table to the referenced table; composite references collapse to one edge. Call arrows point from the enclosing routine to every candidate routine, including trigger routines. Candidate edges are static-analysis evidence, not proof of runtime calls. Disconnected entities remain visible; endpoints outside the supplied model are omitted. Edges are placed above nodes, and no entities or relationships are changed. Empty models yield empty canvases.
 
-The historical Roassal 2/GT/Telescope sources remain in the repository for migration reference, but the unsupported `LegacyUI` load group is retired in v3. These Roassal 3 builders use current association APIs and replace the advertised visualization entry points.
+The historical Roassal 2/GT/Telescope sources remain in the repository for migration reference, but the unsupported `LegacyUI` load group is retired in 2.1.0. These Roassal 3 builders use current association APIs and replace the advertised visualization entry points.

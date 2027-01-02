@@ -4,10 +4,11 @@
 
 FAMIXNGSQL builds a FAMIX model of a PostgreSQL database: schemas, tables, views,
 constraints, routines, triggers, source code and references between entities.
-The published **2.0.0** release introduced the Pharo 13 / Moose 13 migration.
-This branch prepares **3.0.0**, targeting Pharo 13 and 14 with the Moose 13
-stable metamodel. Version 3.0.0 is not released. See the [changelog](CHANGELOG.md)
-and [qualification plan](docs/v3-release-plan.md).
+**2.1.0** targets **Pharo 14 with Moose 13 stable**, with Pharo 13 retained in
+CI. This release includes the SQL navigation, visualization and routine-analysis
+work previously tracked as the v3 candidate. Version 3.0.0 is not published.
+See the [changelog](CHANGELOG.md), [2.1.0 release plan](docs/release-2.1.0.md)
+and [upgrade notes](#upgrading-from-200).
 
 The import has two stages:
 
@@ -24,24 +25,29 @@ for the original-model comparison, validation evidence and remaining work.
 
 ## Compatibility and dependencies
 
-The v3 candidate uses the **Moose 13 stable** metamodel on **Pharo 13 or 14**.
+Version 2.1.0 uses the **Moose 13 stable** metamodel on **Pharo 13 or 14**.
 Pharo and Moose versions are separate: running Pharo 14 does not require
 switching the model to Moose 14 or Famix development.
 
-Validation status on **2027-01-01**:
+Release qualification on **2027-01-02**:
 
-| Environment | Evidence and remaining validation |
+| Environment | Qualification |
 | --- | --- |
-| Pharo 13 / Moose 13 | Previous v2 image and clean CI validation; the updated v3 dependency pins must pass the current workflow |
-| Pharo 14.0 SNAPSHOT build 831 / Moose 13 stable | Local migrated-image validation, including PgMetadata, routine metadata, MSE round trips and source-navigation tests |
-| PostgreSQL 15.14 | PgMetadata scenarios passed against a separate disposable database |
-| Fresh Pharo 14 installation | Added to the existing CI matrix; a green clean-image run is required before claiming release qualification |
+| Pharo 14 / Moose 13 stable | Primary target: official stable image, plus pinned Famix and MooseIDE compatibility fixes |
+| Fresh Pharo 14 | Core/importer/generator tests with the stable Famix metamodel |
+| Pharo 13 / Moose 13 stable | Retained compatibility and tool regression jobs |
+| PostgreSQL 15 | Disposable CI scenarios; local metadata and model checks used PostgreSQL 15.14 |
+
+The [release plan](docs/release-2.1.0.md) links the final CI evidence. The existing
+workflow also tests the exact Moose 13 stable / Pharo 14 image archive, verified
+by SHA-256; this combination is distinct from plain Pharo 14 core tests.
 
 Current dependency pins:
 
 | Component | Tested version or revision |
 | --- | --- |
-| Moose | Stable **13**, `26b297790c5561c1e86894bcd1a15c53ad8c464e`, used in the migrated Pharo 14 image |
+| Moose | **13 stable**, official `v13.x.x` image on Pharo 14; stable maintenance source `26b297790c5561c1e86894bcd1a15c53ad8c464e` used in the local image |
+| MooseIDE | `7503d630fd3ba360caea64dc96a8f0e15b644bb8`, based on stable v2.0.8 with Meta Browser, report, provider and layer fixes |
 | PgMetadata | `eac90f222315317ffb12ab6173c91c27a7b123ce`, complete routine definitions and execution metadata |
 | PostgreSQLParser | `b3f3fb291b1d06b60049fb8330086c6cb43c4900`, group `core-no-gui`; SQL and PL/pgSQL dependency parsing |
 | SymbolResolver | `c6eb29c46cd36cabb8dff5d19329085ee8fa38c7` |
@@ -50,11 +56,11 @@ Current dependency pins:
 | Fame | `c5aae4e879f61f178ac0aaf53d003daee856b11c`, pinned by the Famix integration baseline for both Pharo 13 and 14 |
 | PetitParser | `5bdaf9f36793bf355e863c1accfbcc6162a6b034` |
 
-The existing workflow exercises **Pharo64-13**, **Pharo64-14** and the prebuilt
-**Moose64-13** image, each with PostgreSQL 15. The prebuilt Moose image is a
-rolling distribution; the importer and regression loader use the same immutable
-Famix commit above. Pharo 7, Pharo 10, other Moose versions and other PostgreSQL
-versions are not certified by this migration.
+The workflow exercises **Pharo64-13**, **Pharo64-14**, **Moose64-13**, and
+**Moose 13 stable on Pharo 14**, each with PostgreSQL 15. The official stable
+images are published in the [Moose 13 release](https://github.com/moosetechnology/Moose/releases/tag/v13.x.x).
+Pharo 7, Pharo 10, other Moose versions and other PostgreSQL versions are not
+certified by this release.
 Historical implementations remain available in Git history and the
 [original upstream repository](https://github.com/juliendelplanque/FAMIXNGSQL).
 
@@ -70,24 +76,46 @@ pinned dependency commits.
 
 ## Installation
 
-For the published v2 release, use a Pharo 13 or Moose 13/Pharo 13 Playground:
+For a fresh **Pharo 14** image when only the metamodel/importer is needed:
 
 ```smalltalk
 Metacello new
     baseline: 'FAMIXNGSQL';
-    repository: 'github://deem0n/FAMIXNGSQL:v2.0.0/src';
+    repository: 'github://deem0n/FAMIXNGSQL:v2.1.0/src';
     load: 'Core'.
 ```
 
 Keep `/src` in this repository URL. The default group also loads `Core`.
-For the v3 candidate on Pharo 13 or 14, use the exact candidate commit under
-review in place of `v2.0.0`. The old release tag does not include the v3 changes.
-Use `:master/src` only when intentionally following that branch.
 
-To start with Moose preinstalled, download the official
-[Moose 13 / Pharo 13 image](https://github.com/moosetechnology/Moose/releases/download/continuous/Moose13-development-Pharo64-13.zip)
-or select it in Pharo Launcher. It is a rolling **development** image, not an
-immutable Moose 13 release. smalltalkCI selects it with `Moose64-13`.
+For the standard Moose UI, start with the official
+[Moose 13 stable / Pharo 14 image](https://github.com/moosetechnology/Moose/releases/download/v13.x.x/Moose13-stable-Pharo64-14.zip).
+Open a Playground and run the following in that fresh image. The preparation
+script refreshes the pinned Famix/Fame recipes and loads the tested MooseIDE
+compatibility packages. It does not unregister unrelated Iceberg repositories.
+The same script is exercised by CI.
+
+```smalltalk
+| previousIceberg |
+previousIceberg := Iceberg enableMetacelloIntegration.
+[
+    Iceberg enableMetacelloIntegration: false.
+    Smalltalk compiler evaluate: (ZnClient new get:
+        'https://raw.githubusercontent.com/deem0n/FAMIXNGSQL/v2.1.0/scripts/prepare-moose13-stable.st').
+    Metacello new
+        baseline: 'FAMIXNGSQL';
+        repository: 'github://deem0n/FAMIXNGSQL:v2.1.0/src';
+        onConflictUseIncoming;
+        ignoreImage;
+        get;
+        load: 'MooseIDE'
+] ensure: [ Iceberg enableMetacelloIntegration: previousIceberg ].
+```
+
+The archive's SHA-256 is
+`ee7724c4a37c5828a1561177e63593ee9ea1410eaba4bc89322c7010eb4f68ad`.
+Download a fresh image or save a backup before upgrading an existing development
+image. `Core` alone does not install MooseIDE. Use `:master/src` only when
+intentionally following unreleased development.
 
 | Group | Purpose |
 | --- | --- |
@@ -98,7 +126,7 @@ immutable Moose 13 release. smalltalkCI selects it with `Moose64-13`.
 | `MooseIDE` | Optional standard Moose tool adapters and Roassal 3 SQL views (requires Moose 13) |
 | `MooseIDETests` | Optional tool and visualization regression tests |
 
-The unsupported `LegacyUI` load group is removed for v3. Historical sources remain archived in `src`; use the [Roassal 3 SQL views](docs/mooseide-integration.md) instead. Core usage does
+The unsupported `LegacyUI` load group is removed in 2.1.0. Historical sources remain archived in `src`; use the [Roassal 3 SQL views](docs/mooseide-integration.md) instead. Core usage does
 not require those UI packages or a Genie MCP server. Loading modern Genie in a
 historical Pharo 7 image is not part of the installation procedure.
 
@@ -262,7 +290,7 @@ Inspect each trigger's owner and invoked routine:
 The `table` relation also accepts a view, including the owner of an
 `INSTEAD OF` trigger.
 
-### SQL queries and Moose navigation (master after v2.0.0)
+### SQL queries and Moose navigation (2.1.0)
 
 SQL relations use `sqlQuery` so that `query` remains available for Moose's
 navigation API:
@@ -292,7 +320,7 @@ and restore the old slot values when upgrading a populated image. Older MSE
 files that contain a clause's `query` property require migration before import;
 new exports use `sqlQuery`. Keep the old image/export until migration is verified.
 
-### Standard Moose Architectural Map (master after v2.0.0)
+### Standard Moose Architectural Map (2.1.0)
 
 In a Moose 13 image, execute this in the imported model's Inspector:
 
@@ -410,7 +438,7 @@ Load the importer tests and their PgMetadata fixture support:
 ```smalltalk
 Metacello new
     baseline: 'FAMIXNGSQL';
-    repository: 'github://deem0n/FAMIXNGSQL:v2.0.0/src';
+    repository: 'github://deem0n/FAMIXNGSQL:v2.1.0/src';
     load: 'Tests'.
 ```
 
@@ -454,7 +482,7 @@ identity/source round trips. Dependency suites previously passed 24 PgMetadata,
 
 [GitHub Actions](https://github.com/deem0n/FAMIXNGSQL/actions/workflows/tests.yml)
 tests `Pharo64-13` and `Pharo64-14` with [.smalltalk.ston](.smalltalk.ston), and
-the ready-made `Moose64-13` image with
+the ready-made `Moose64-13` and **Moose 13 stable / Pharo 14** images with
 [.smalltalk.moose.ston](.smalltalk.moose.ston). All jobs use a disposable
 PostgreSQL 15 container. Travis is not required or enabled for this work.
 
@@ -467,8 +495,8 @@ settings fail the job instead of falling back to a local/application database.
 The container contains no application data and is discarded after the job.
 
 GitHub Actions runs on pushes, pull requests and manual **Run workflow**
-requests. JUnit XML reports are uploaded as artifacts for each image. Adding a
-matrix entry is configuration, not evidence that its clean-image run has passed.
+requests. JUnit XML reports are uploaded as artifacts for each image. The primary Moose 13 stable / Pharo 14 job uses an explicit image archive with
+`.smalltalk.moose.ston`; it is separate from the plain Pharo 14 job.
 
 To run the same suite locally with smalltalkCI and an existing disposable
 database, set the connection parameters explicitly:
@@ -500,7 +528,7 @@ Load the generator:
 ```smalltalk
 Metacello new
     baseline: 'FAMIXNGSQL';
-    repository: 'github://deem0n/FAMIXNGSQL:v2.0.0/src';
+    repository: 'github://deem0n/FAMIXNGSQL:v2.1.0/src';
     load: 'Generator'.
 ```
 
@@ -522,7 +550,7 @@ The selection regression can be checked without regenerating classes:
 ```smalltalk
 Metacello new
     baseline: 'FAMIXNGSQL';
-    repository: 'github://deem0n/FAMIXNGSQL:v2.0.0/src';
+    repository: 'github://deem0n/FAMIXNGSQL:v2.1.0/src';
     load: 'GeneratorTests'.
 FmxSQLMetamodelGeneratorTest suite run inspect.
 ```
@@ -551,6 +579,22 @@ Distributed under the [MIT license](LICENSE). This fork builds on
 [Julien Delplanque's FAMIXNGSQL](https://github.com/juliendelplanque/FAMIXNGSQL),
 with updated metadata extraction, SQL parsing and Moose metamodel integration.
 
-## v3.0.0 qualification
+## Upgrading from 2.0.0
 
-See the [release plan and issue/PR map](docs/v3-release-plan.md) for the compatibility audit, separate fixes, breaking changes and release gates. This branch is an integration candidate; v3.0.0 is not released.
+Although this release is numbered 2.1.0, it includes API and serialized-model
+changes; it is not a drop-in replacement for every 2.0.0 client.
+
+- Use `sqlQuery` / `sqlQuery:` for the defining query of views and derived tables.
+  `query` now belongs to the standard Moose querying API. No old-name importer
+  translation is installed.
+- SQL Moose names include schema/owner/overload information. Rebuild name-based
+  indexes and bookmarks; see [naming migration](docs/sql-moose-names.md).
+- Reimport databases to create new models. Cross-version migration of 2.0.0 MSE
+  files is not guaranteed; keep old exports and their matching image.
+- Use the `MooseIDE` group and [Roassal 3 views](docs/mooseide-integration.md)
+  instead of the unvalidated legacy UI group.
+
+The [2.1.0 release plan](docs/release-2.1.0.md) maps the merged PRs and qualification.
+The [original v3 plan](docs/v3-release-plan.md) remains as historical context;
+its broader goals, including regeneration ownership issue #8, are not silently
+claimed complete by this release.
