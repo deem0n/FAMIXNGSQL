@@ -14,7 +14,7 @@ BaselineOfFAMIXNGSQL >> baseline: spec [
 				package: #FAMIXNGSQLMetamodelGenerator with: [ spec requires: #( 'Famix' ) ];
 				package: #'FAMIXNGSQLMetamodelGenerator-Tests' with: [ spec requires: #( 'FAMIXNGSQLMetamodelGenerator' ) ];
 				package: #'FamixNGSQL-Importer'
-				with: [ spec requires: #( 'FamixNGSQL' 'PostgreSQLParser' 'PgMetadata' 'SymbolResolver' 'PetitParser' 'JSParser' ) ];
+				with: [ spec requires: #( 'FamixNGSQL' 'PostgreSQLParser' 'PgMetadata' 'SymbolResolver' 'PetitParser' 'SmaCC_Javascript_Parser' ) ];
 				package: #'FamixNGSQL-Importer-Tests' with: [ spec requires: #( 'FamixNGSQL-Importer' 'PgMetadata-Tests' ) ];
 				package: #'FamixNGSQL-MooseIDE' with: [ spec requires: #( 'FamixNGSQL-Importer' ) ];
 				package: #'FamixNGSQL-MooseIDE-Tests' with: [ spec requires: #( 'FamixNGSQL-MooseIDE' ) ];
@@ -41,7 +41,7 @@ BaselineOfFAMIXNGSQL >> baseline: spec [
 					spec
 						repository: 'github://deem0n/PgMetadata:eac90f222315317ffb12ab6173c91c27a7b123ce';
 						loads: #( 'Core' ) ].
-			spec baseline: 'JSParser' with: [ spec repository: 'github://j-brant/SmaCC:f25ae5c14457a74253c0563362a2aa3dda7f4fb3/src' ].
+			spec package: 'SmaCC_Javascript_Parser' with: [ spec requires: #('SmaCCRuntime'); repository: 'github://j-brant/SmaCC:f25ae5c14457a74253c0563362a2aa3dda7f4fb3/src' ].
 			spec baseline: 'SmaCCRuntime' with: [ spec repository: 'github://j-brant/SmaCC:f25ae5c14457a74253c0563362a2aa3dda7f4fb3/src' ].
 			spec project: 'PgMetadata-Tests' copyFrom: 'PgMetadata' with: [ spec loads: #( 'Tests' ) ].
 			spec baseline: 'DBConnectionsManager' with: [
